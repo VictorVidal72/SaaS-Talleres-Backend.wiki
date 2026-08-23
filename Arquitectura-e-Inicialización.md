@@ -20,7 +20,7 @@ El backend del proyecto **SaaS Talleres** está concebido como una **API REST St
 
 * **Java 21 (LTS):** Lenguaje base que aporta tipado estricto, robustez en operaciones concurrentes y acceso a las optimizaciones de rendimiento de la máquina virtual (JVM).
 
-* **Spring Boot 3:** Framework sobre el que se articulan los controladores REST, la inyección de dependencias y el ciclo de vida de los componentes del servidor.
+* **Spring Boot 4:** Framework sobre el que se articulan los controladores REST, la inyección de dependencias y el ciclo de vida de los componentes del servidor.
 
 * **Spring Data JPA & Hibernate:** Capa de abstracción de datos que simplifica las consultas relacionales y permite la aplicación automática de filtros de aislamiento por `taller_id`.
 
