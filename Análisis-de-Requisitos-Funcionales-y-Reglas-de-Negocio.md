@@ -1,4 +1,4 @@
-# 03. Análisis de Requisitos Funcionales y Reglas de Negocio
+# 1. Análisis de Requisitos Funcionales y Reglas de Negocio
 
 Documentación técnica de especificación funcional para la plataforma SaaS B2B de gestión de talleres mecánicos y portal público de reservas.
 
