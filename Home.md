@@ -4,13 +4,13 @@ Bienvenido a la documentación técnica oficial del backend de **SaaS Talleres**
 
 ---
 
-## 📌 Descripción General del Módulo
+##  Descripción General del Módulo
 
 El repositorio `SaaS-Talleres-Backend` aloja la API REST stateless desacoplada del sistema, desarrollada en **Java 21 LTS** y **Spring Boot 4**, conectada a **PostgreSQL 16** con soporte multi-tenant y tareas asíncronas en **Redis**.
 
 ---
 
-## 📚 Índice de Documentación
+##  Índice de Documentación
 
 * **[[01. Análisis de Requisitos Funcionales y Reglas de Negocio — MVP]]:** Catálogo de requisitos de la fase de análisis (RF-01 a RF-10), actores del sistema (`ROLE_TALLER` y Conductor) y delimitación local para Sanlúcar de Barrameda.
 * **[[02. Arquitectura e Inicialización]]:** Filosofía de diseño API-First, justificación técnica del stack, estructura de paquetes y consolidación del commit base.
