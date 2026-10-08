@@ -1,0 +1,162 @@
+# 05. Modulos Implementados y Calidad
+
+## Objetivo
+
+Esta pagina documenta los modulos realmente implementados hasta ahora y el nivel de calidad asociado. Tambien registra brechas tecnicas que conviene resolver antes de ampliar funcionalidad, porque afectan seguridad, coherencia de contratos o integridad multi-tenant.
+
+## Base comun de dominio
+
+`BaseEntity` es una `@MappedSuperclass` con:
+
+| Campo | Java | DB | Observacion |
+| --- | --- | --- | --- |
+| `id` | `Long` con `@GeneratedValue(strategy = IDENTITY)` | `BIGINT GENERATED ALWAYS AS IDENTITY` | Clave tecnica. |
+| `creadoEn` | `OffsetDateTime` | `TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP` | Auditoria temporal. |
+
+La entidad inicializa `creadoEn` con `OffsetDateTime.now()`. La base de datos tambien define valor por defecto. Esta doble fuente no es critica, pero conviene decidir si la auditoria nace siempre en Java o siempre en DB para evitar pequenas divergencias.
+
+## Modulo Vehiculo
+
+### Responsabilidad
+
+El modulo gestiona la ficha global de vehiculo y su vinculacion con talleres. La matricula es unica en toda la plataforma, pero la pertenencia operativa se modela con `TallerVehiculo`, lo que permite que varios talleres atiendan al mismo vehiculo sin duplicar ficha.
+
+### Componentes
+
+| Capa | Clase | Responsabilidad |
+| --- | --- | --- |
+| Entity | `Vehiculo` | Datos tecnicos y contacto habitual. |
+| Entity asociativa | `TallerVehiculo` | Relacion N:M y trazabilidad de visitas. |
+| Repository | `VehiculoRepository` | `findByMatricula`, `existsByMatricula`. |
+| Repository | `TallerVehiculoRepository` | Asociacion y aislamiento por taller/vehiculo. |
+| Mapper | `VehiculoMapper` | Traduce DTO de entrada a entidad y entidad a respuesta. |
+| Service | `VehiculoService` | Alta idempotente, actualizacion de contacto, asociacion multi-tenant y busquedas restringidas. |
+| Controller | `VehiculoController` | Endpoints REST de flota, busqueda y recuperacion. |
+
+### Flujo de alta
+
+```mermaid
+sequenceDiagram
+    participant API as VehiculoController
+    participant S as VehiculoService
+    participant TR as TallerRepository
+    participant VR as VehiculoRepository
+    participant TVR as TallerVehiculoRepository
+
+    API->>S: registrarOActualizar(tallerId, dto)
+    S->>TR: findById(tallerId)
+    S->>VR: findByMatricula(dto.matricula)
+    alt Vehiculo existe
+        S->>S: actualizar datos de contacto
+        S->>VR: save(vehiculo)
+    else Vehiculo nuevo
+        S->>VR: save(mapper.toEntity(dto))
+    end
+    S->>TVR: existsByTallerIdAndVehiculoId
+    opt No vinculado
+        S->>TVR: save(TallerVehiculo)
+    end
+    S-->>API: VehiculoResponseDTO
+```
+
+### Reglas cubiertas
+
+| Regla | Cobertura |
+| --- | --- |
+| Matricula unica | Constraint DB y busqueda por matricula. |
+| Validacion RN-04 | DTO con regex y test de controller. |
+| Idempotencia | Si existe, actualiza contacto en lugar de duplicar. |
+| Aislamiento RN-01 | Busquedas filtran por asociacion `taller_id` + `vehiculo_id`. |
+| Acceso conductor | Recuperacion por matricula/telefono dentro del taller. |
+
+### Riesgos especificos
+
+| Riesgo | Accion recomendada |
+| --- | --- |
+| `VehiculoController` usa SpEL que exige coincidencia de `tallerId` incluso para `ROLE_SUPERADMIN`. | Ajustar expresion si superadmin debe operar transversalmente. |
+| Endpoint `/recuperar` devuelve el mismo DTO completo que uso interno. | Crear DTO publico reducido si se exponen menos datos al conductor. |
+| `ultima_visita` no se actualiza en el flujo actual cuando el vinculo ya existe. | Actualizar visita en recepcion express si es requisito operativo. |
+
+## Modulo Puesto
+
+### Responsabilidad
+
+El modulo Puesto representa recursos fisicos del taller: elevadores, boxes o zonas de trabajo. Es la base de capacidad para la agenda y el control de concurrencia temporal.
+
+### Componentes
+
+| Capa | Clase | Responsabilidad |
+| --- | --- | --- |
+| Entity | `Puesto` | Recurso fisico con `taller`, `nombre`, `activo`. |
+| Repository | `PuestoRepository` | Listados por taller, activos, unicidad y busqueda segura por tenant. |
+| Mapper | `PuestoMapper` | Construye entidad y `PuestoResponseDTO`. |
+| Service | `PuestoService` | Aplica caso de uso, transacciones y reglas de aislamiento. |
+| Controller | `PuestoController` | Expone REST con `Location` en alta y SpEL de autorizacion. |
+
+### Operaciones
+
+| Operacion | Metodo de servicio | Reglas |
+| --- | --- | --- |
+| Crear | `crearPuesto` | Taller debe existir; nombre no duplicado en taller; activo por defecto. |
+| Listar todos | `listarTodosPorTaller` | Devuelve activos e inactivos del tenant. |
+| Listar activos | `listarActivosPorTaller` | Devuelve solo `activo=true`. |
+| Cambiar estado | `cambiarEstadoOperativo` | Busca por `puestoId` + `tallerId`; falla si el recurso es ajeno. |
+
+### Calidad del diseno
+
+El modulo esta razonablemente bien delimitado: controller fino, service transaccional, mapper desacoplado y DTOs records. La validacion de unicidad vive en servicio, pero deberia reforzarse con constraint unica `(taller_id, nombre)` para proteger concurrencia y escrituras externas.
+
+## Testing
+
+### Puesto
+
+| Test suite | Numero | Tipo | Cobertura |
+| --- | --- | --- | --- |
+| `PuestoServiceTest` | 7 | Unitario Mockito + mapper real con `@Spy` | Creacion valida, taller inexistente, nombre duplicado, listado completo, listado activo, cambio de estado y bloqueo por tenant ajeno. |
+| `PuestoControllerTest` | 5 | MockMvc standalone | `201 Created` con `Location`, `400 Bad Request`, listados y patch de estado. |
+
+### Vehiculo
+
+| Test suite | Tipo | Cobertura |
+| --- | --- | --- |
+| `VehiculoServiceTest` | Unitario Mockito | Alta nueva, actualizacion de existente, aislamiento si no pertenece al taller, taller inexistente. |
+| `VehiculoControllerTest` | MockMvc standalone | Alta correcta, matricula invalida, listado de flota y recuperacion conductor. |
+
+## Valoracion de calidad actual
+
+| Area | Valoracion | Comentario |
+| --- | --- | --- |
+| Separacion de capas | Buena | No se exponen entidades en controllers. |
+| Validacion de entrada | Buena en Vehiculo/Puesto | Jakarta Validation en DTOs. |
+| Multi-tenant | Buena en modulos implementados | Usar patron en futuros modulos. |
+| Seguridad | Parcial | Hay JWT y SpEL, pero revisar propiedades y rutas publicas. |
+| Persistencia | Buena base | Flyway + validate; faltan constraints de unicidad adicionales. |
+| Testing | Correcto para fase actual | Faltan tests integrados de seguridad y persistencia real. |
+| Manejo de errores | Insuficiente | Handler global incompleto para excepciones de negocio. |
+
+## Brechas tecnicas priorizadas
+
+| Prioridad | Brecha | Impacto | Recomendacion |
+| --- | --- | --- | --- |
+| Alta | Configuracion JWT inconsistente | La aplicacion puede no arrancar o no firmar tokens correctamente. | Unificar `application.security.jwt.*` con `JwtService` o cambiar `@Value`. |
+| Alta | `GlobalExceptionHandler` incompleto | Errores de negocio pueden responder 500 o formatos no uniformes. | Mapear `NoSuchElementException`, `IllegalArgumentException`, validacion y conflictos. |
+| Alta | Constraint de puesto por nombre solo en servicio | Riesgo de duplicado bajo concurrencia. | Migracion unique `(taller_id, nombre)`. |
+| Media | Exclusion de citas sin `taller_id` | Menor claridad multi-tenant; posible rigidez si puestos no fueran globalmente unicos. | Migracion para constraint objetivo. |
+| Media | Endpoint publico de recuperacion dentro de ruta privada | Convencion de seguridad confusa. | Mover o duplicar bajo `/api/v1/public/...`. |
+| Media | Falta test de seguridad con `@PreAuthorize` real | MockMvc standalone no ejecuta todo el contexto de seguridad. | Anadir tests con Spring Security Test. |
+| Baja | Nombres temporales `createdAt`/`creadoEn` inconsistentes | Contratos menos uniformes. | Decidir idioma/nombre antes de estabilizar API. |
+
+## Definicion de hecho para proximos modulos
+
+Un nuevo modulo se considera completo cuando incluye:
+
+1. Entidad y migracion Flyway.
+2. Repositorio con queries tenant-safe.
+3. DTOs Records de request/response.
+4. Mapper dedicado.
+5. Servicio transaccional con reglas de negocio.
+6. Controller REST con `@PreAuthorize`.
+7. Tests unitarios de servicio.
+8. Tests web de controller.
+9. Documentacion actualizada en esta wiki.
+

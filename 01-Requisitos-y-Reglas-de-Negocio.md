@@ -1,0 +1,98 @@
+# 01. Requisitos y Reglas de Negocio
+
+## Alcance y metodo
+
+Este documento especifica requisitos funcionales y reglas de negocio siguiendo una estructura compatible con IEEE 830 / ISO 29148. Cada requisito indica modulo, prioridad, estado y criterio verificable. Cuando el codigo actual no implementa completamente el requisito, se declara como parcial o proyectado.
+
+| Estado | Significado |
+| --- | --- |
+| Implementado | Existe entidad/capa/API o prueba suficiente en el backend actual. |
+| Parcial | Existe parte del modelo, persistencia o seguridad, pero falta algun caso de uso de aplicacion. |
+| Proyectado | Requisito aceptado para roadmap, sin implementacion actual suficiente. |
+
+## Actores
+
+| Actor | Rol tecnico | Descripcion | Superficie de acceso |
+| --- | --- | --- | --- |
+| Superadministrador | `ROLE_SUPERADMIN` | Operador de plataforma con capacidad transversal. | API privada autenticada. |
+| Administrador de taller | `ROLE_TALLER` / `ADMIN_TALLER` | Usuario interno que gestiona la operacion de un unico taller. | API privada autenticada y restringida por `tallerId`. |
+| Conductor / cliente final | Sin rol persistente | Persona propietaria o usuaria del vehiculo. No tiene password en el sistema. | Endpoints publicos limitados, recuperacion por datos minimos y enlaces UUID. |
+| Sistema | No interactivo | Procesos de persistencia, migraciones, validacion y futuras notificaciones. | Jobs internos o infraestructura. |
+
+## Matriz de permisos
+
+| Capacidad | Superadmin | Taller/Admin Taller | Conductor | Observaciones |
+| --- | --- | --- | --- | --- |
+| Login privado | Si | Si | No | `POST /api/v1/auth/login`. |
+| Gestionar talleres | Si | No | No | Proyectado como API administrativa. |
+| Crear/listar puestos | Si | Si, solo su taller | No | Implementado en `PuestoController`. |
+| Cambiar estado de puesto | Si | Si, solo su taller | No | Implementado con `findByIdAndTallerId`. |
+| Registrar vehiculo | Si | Si, solo su taller | No | Implementado en `VehiculoController`. |
+| Listar flota | Si | Si, solo su taller | No | Implementado con tabla asociativa. |
+| Recuperar acceso por matricula/telefono | No aplica | No aplica | Si | Implementado como endpoint publico limitado. |
+| Crear/confirmar cita | Si | Si | Solicitar, proyectado | Modelo parcial. |
+| Consultar orden por UUID | No aplica | No aplica | Si | Entidad parcial, API proyectada. |
+| Autorizar coste extra | No | No | Si | Entidad parcial, API proyectada. |
+
+## Requisitos funcionales
+
+| Codigo | Nombre | Prioridad | Estado | Modulo | Precondicion | Descripcion tecnica | Criterio verificable |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| RF-00 | Autenticacion interna | Must | Implementado con brecha | Auth | Usuario activo con password hash | El sistema valida credenciales con Spring Security y emite un JWT stateless con claims de usuario, rol y `tallerId`. | `AuthController.login` devuelve `AuthResponseDTO`; revisar y unificar propiedades `jwt.*`. |
+| RF-01 | Gestion de tenant taller | Must | Parcial | Taller | Plataforma inicializada | El taller es tenant raiz con `nombre_comercial`, `cif`, `slug`, contacto, direccion, ciudad, horario y estado activo. | Tabla `talleres` y entidad `Taller`; falta API administrativa. |
+| RF-02 | Usuarios internos RBAC | Must | Parcial | Usuario | Taller opcional existente | Usuario interno con email unico, `password_hash`, nombre, rol y estado activo. | Entidad `Usuario`, repositorio y seguridad; falta CRUD de usuarios. |
+| RF-03 | Alta idempotente de vehiculo | Must | Implementado | Vehiculo | Taller existente | Si la matricula no existe, crea vehiculo; si existe, actualiza datos de contacto y no duplica la clave natural. | `VehiculoService.registrarOActualizar`; tests de servicio. |
+| RF-04 | Validacion sintactica de matricula | Must | Implementado | Vehiculo | Payload recibido | La matricula se normaliza a mayusculas y se valida contra formatos espanoles admitidos. | `VehiculoCreateRequestDTO` con `@Pattern`; test de 400 por matricula invalida. |
+| RF-05 | Gestion de puestos fisicos | Must | Implementado | Puesto | Taller existente | Crea puestos activos por defecto, lista todos, lista activos y cambia estado operativo. | `PuestoController`, `PuestoService`, 7 tests de servicio y 5 de controller. |
+| RF-06 | Unicidad de nombre de puesto por taller | Must | Implementado en servicio | Puesto | Taller existente | No debe existir un puesto con el mismo nombre dentro del mismo taller. | `existsByTallerIdAndNombre`; recomendable reforzar con unique DB `(taller_id, nombre)`. |
+| RF-07 | Agenda con control anti-solape | Should | Parcial | Cita | Taller, vehiculo y opcionalmente puesto existentes | Cita con rango temporal, estado y puesto; las confirmadas no pueden solaparse en el mismo puesto. | Entidad y DDL; falta servicio/controller de agenda. |
+| RF-08 | Recepcion express | Should | Implementado como vehiculo | Vehiculo | Taller autenticado | Permite registrar rapidamente vehiculo y conductor al llegar al taller. | `POST /vehiculos` retorna `201 Created`. |
+| RF-09 | Recuperacion de acceso conductor | Should | Implementado limitado | Vehiculo | Matricula y telefono conocidos | Endpoint publico valida datos y pertenencia al taller para recuperar acceso limitado. | `GET /vehiculos/recuperar`; test web. |
+| RF-10 | Orden de trabajo | Should | Parcial | OrdenTrabajo | Vehiculo recepcionado | Orden con estado, diagnostico, kilometraje, coste base y token UUID de seguimiento. | Entidad y DDL; falta API. |
+| RF-11 | Seguimiento de reparacion | Should | Parcial | OrdenTrabajo | Orden existente | El conductor consulta el estado sin credenciales permanentes mediante UUID. | Token modelado; endpoint proyectado. |
+| RF-12 | Autorizacion de imprevistos | Could | Parcial | AutorizacionOperacion | Orden existente | El taller solicita aprobacion de coste extra y el conductor autoriza o rechaza. | Entidad y DDL; falta API publica y caducidad. |
+
+## Reglas de negocio
+
+| Codigo | Enunciado | Estado | Impacto tecnico |
+| --- | --- | --- | --- |
+| RN-00 | Toda entidad persistente tiene clave tecnica y auditoria temporal. | Implementado | `BaseEntity` define `id` y `creadoEn`; DDL usa `BIGINT GENERATED ALWAYS AS IDENTITY` y `TIMESTAMPTZ`. |
+| RN-01 | Aislamiento discriminado multi-tenant obligatorio. | Implementado parcialmente | Tablas operativas con `taller_id`; servicios usan queries por tenant; controllers usan SpEL. Debe extenderse a todos los futuros endpoints. |
+| RN-02 | Las citas confirmadas no pueden solapar el mismo recurso fisico. | Parcial | DDL habilita `btree_gist` y `EXCLUDE USING gist`; se recomienda incluir `taller_id` en la constraint objetivo. |
+| RN-03 | Los conductores no tienen credenciales permanentes. | Parcial | Tokens UUID en citas, ordenes y autorizaciones; falta politica de expiracion/uso unico en servicios. |
+| RN-04 | Las matriculas deben cumplir formato sintactico espanol. | Implementado | Regex en DTO; normalizacion de entrada. |
+| RN-05 | La matricula es clave natural global. | Implementado | `vehiculos.matricula` unique; alta idempotente. |
+| RN-06 | Un vehiculo puede relacionarse con varios talleres. | Implementado | `talleres_vehiculos` N:M con unique `(taller_id, vehiculo_id)`. |
+| RN-07 | La autorizacion economica debe ser trazable. | Parcial | Campos de coste, estado, fecha, IP y user-agent en `autorizaciones_operacion`; falta flujo. |
+| RN-08 | Todo token publico debe ser opaco, caducable y revocable. | Proyectado | UUID unico; deben anadirse expiracion, consumo unico y auditoria de uso. |
+
+## Requisitos no funcionales
+
+| Codigo | Categoria | Requisito | Evidencia/implicacion |
+| --- | --- | --- | --- |
+| RNF-01 | Seguridad | No almacenar secretos en codigo ni documentacion. | Uso de variables de entorno; wiki sin valores reales. |
+| RNF-02 | Integridad | Las invariantes criticas deben reforzarse en base de datos. | Unique, checks, foreign keys y exclusion GiST. |
+| RNF-03 | Mantenibilidad | Las capas deben permanecer desacopladas. | Mapper dedicado, DTOs Records, servicios transaccionales. |
+| RNF-04 | Testabilidad | Las reglas de negocio deben probarse sin infraestructura pesada cuando sea posible. | Mockito y MockMvc standalone. |
+| RNF-05 | Observabilidad | Los errores deben ser uniformes y trazables. | Parcial: `GlobalExceptionHandler` solo cubre credenciales; faltan handlers generales. |
+
+## MoSCoW
+
+| Prioridad | Elementos |
+| --- | --- |
+| Must | RF-00, RF-01, RF-02, RF-03, RF-04, RF-05, RF-06, RN-00, RN-01, RN-04, RN-05, RN-06 |
+| Should | RF-07, RF-08, RF-09, RF-10, RF-11, RN-02, RN-03, RN-07 |
+| Could | RF-12, RN-08, notificaciones, presupuestos, portal conductor completo |
+| Won't por ahora | Facturacion externa, integraciones con ERP, analitica avanzada, apps moviles offline |
+
+## Trazabilidad resumida
+
+| Requisito | Clases/tablas relacionadas |
+| --- | --- |
+| RF-00 | `AuthController`, `AuthService`, `JwtService`, `SecurityConfig`, `usuarios`. |
+| RF-03/RF-04/RF-08/RF-09 | `Vehiculo`, `TallerVehiculo`, `VehiculoRepository`, `VehiculoService`, `VehiculoController`, DTOs `vehiculo`. |
+| RF-05/RF-06 | `Puesto`, `PuestoRepository`, `PuestoService`, `PuestoController`, DTOs `puesto`. |
+| RF-07 | `Cita`, `EstadoCita`, `OrigenCita`, `TipoServicio`, tabla `citas`. |
+| RF-10/RF-11 | `OrdenTrabajo`, `EstadoOrdenTrabajo`, tabla `ordenes_trabajo`. |
+| RF-12 | `AutorizacionOperacion`, `EstadoAutorizacion`, tabla `autorizaciones_operacion`. |
+

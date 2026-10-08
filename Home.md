@@ -1,18 +1,74 @@
-# SaaS Talleres — Backend Wiki
+# SaaS Talleres Backend
 
-Bienvenido a la documentación técnica oficial del backend de **SaaS Talleres**, una plataforma SaaS B2B para la gestión operativa, agendamiento concurrente de citas por elevador y presupuestos digitales con firma remota para talleres mecánicos.
+## Proposito de la wiki
 
----
+Esta wiki documenta el estado tecnico real del backend de SaaS Talleres. Su objetivo no es describir una vision idealizada del producto, sino dejar trazable que esta implementado, que esta modelado parcialmente y que permanece pendiente. La documentacion combina especificacion de requisitos estilo IEEE 830 / ISO 29148, descripcion arquitectonica inspirada en arc42 y notas de calidad utiles para evolucionar el proyecto sin perder coherencia.
 
-##  Descripción General del Módulo
+El repositorio contiene una API REST Java 21 / Spring Boot 4 para un SaaS B2B dirigido a talleres mecanicos. El producto se apoya en un modelo multi-tenant de base de datos compartida con columna discriminadora `taller_id`, autenticacion JWT para usuarios internos, contratos HTTP mediante DTOs inmutables y persistencia PostgreSQL versionada con Flyway.
 
-El repositorio `SaaS-Talleres-Backend` aloja la API REST stateless desacoplada del sistema, desarrollada en **Java 21 LTS** y **Spring Boot 4**, conectada a **PostgreSQL 16** con soporte multi-tenant y tareas asíncronas en **Redis**.
+## Resumen ejecutivo
 
----
+SaaS Talleres resuelve un problema operativo recurrente en talleres: controlar vehiculos, puestos fisicos, citas, ordenes de trabajo y autorizaciones de clientes sin mezclar informacion entre talleres independientes. El backend esta disenado como nucleo API-First para que el panel web, futuras aplicaciones moviles y enlaces publicos de conductor consuman la misma fuente de verdad.
 
-##  Índice de Documentación
+La implementacion actual ya establece las decisiones fundacionales: entidades JPA, migracion inicial, seguridad stateless, modulo de vehiculos, modulo de puestos y pruebas unitarias/web. La agenda, ordenes de trabajo y autorizaciones estan representadas en entidades y DDL, pero no tienen todavia una capa API completa. Presupuestos, lineas de presupuesto y notificaciones se mantienen como parte de la hoja de ruta y se documentan como proyectados, no como disponibles.
 
-* **[[01. Análisis de Requisitos Funcionales y Reglas de Negocio — MVP]]:** Catálogo de requisitos de la fase de análisis (RF-01 a RF-10), actores del sistema (`ROLE_TALLER` y Conductor) y delimitación local para Sanlúcar de Barrameda.
-* **[[02. Arquitectura e Inicialización]]:** Filosofía de diseño API-First, justificación técnica del stack, estructura de paquetes y consolidación del commit base.
-* **[[03. Infraestructura Local y Configuración Base]]:** Orquestación de contenedores Docker (`taller_postgres` y `taller_redis`), volúmenes persistentes y propiedades en `application.yml`.
-* **[[04. Modelo Conceptual y Esquema Relacional]] (Próximamente):** Diagrama Entidad-Relación (E/R), diseño de tablas maestras y primera migración DDL de Flyway (`V1__init_schema.sql`).
+## Alcance real del proyecto
+
+| Categoria | Estado | Evidencia en codigo |
+| --- | --- | --- |
+| Base tecnica | Implementado | `pom.xml`, `BackendApplication`, `application.yml`, Flyway, PostgreSQL, Spring Security, Spring Data JPA. |
+| Autenticacion interna | Implementado con brecha de configuracion | `AuthController`, `AuthService`, `JwtService`, `SecurityConfig`; existe discrepancia entre nombres de propiedades JWT en YAML y `@Value`. |
+| Modelo comun | Implementado | `BaseEntity` con `id` y `creadoEn`; entidades `Taller`, `Usuario`, `Vehiculo`, `Puesto`, `Cita`, `OrdenTrabajo`, `AutorizacionOperacion`. |
+| Vehiculos | Implementado | DTOs, mapper, repositorio, servicio, controller y pruebas. |
+| Puestos | Implementado | DTOs, mapper, repositorio, servicio, controller y pruebas. |
+| Citas | Parcial | Entidad y DDL con constraint anti-solape; faltan servicio/controller completos. |
+| Ordenes de trabajo | Parcial | Entidad, enum y DDL; faltan casos de uso REST. |
+| Autorizaciones | Parcial | Entidad, enum y DDL; faltan endpoints publicos de resolucion. |
+| Presupuestos | Proyectado | No hay entidad ni migracion actual. |
+| Notificaciones | Proyectado | No hay entidad ni migracion actual. |
+
+## Alcance del MVP
+
+El MVP debe permitir que un taller autenticado opere recursos basicos sin romper aislamiento multi-tenant. El alcance minimo viable queda delimitado asi:
+
+| Bloque | Debe incluir | Criterio de salida |
+| --- | --- | --- |
+| Seguridad | Login, JWT, RBAC y comprobacion de `tallerId`. | Toda ruta privada requiere token valido y no permite acceso cruzado entre talleres. |
+| Flota | Alta idempotente, busqueda, listado y recuperacion limitada por matricula/telefono. | Un vehiculo no se duplica por matricula y solo se lista si esta vinculado al taller. |
+| Puestos | Alta, listado, filtrado activo y cambio de estado operativo. | No se puede modificar un puesto de otro taller. |
+| Agenda | Crear/confirmar citas con exclusion de solapes. | PostgreSQL rechaza colisiones temporales confirmadas incluso bajo concurrencia. |
+| Seguimiento | Orden de trabajo con token UUID. | Un conductor puede consultar estado sin cuenta permanente. |
+| Autorizaciones | Aprobacion/rechazo de coste extra por UUID. | La decision queda trazada con fecha, IP y user-agent. |
+
+## Hoja de ruta
+
+| Fase | Objetivo | Resultado |
+| --- | --- | --- |
+| Fase 0 | Fundacion tecnica | Proyecto Spring Boot 4, Java 21, PostgreSQL, Flyway, Docker Compose y esquema inicial. |
+| Fase 1 | Operativa basica | Auth, Vehiculo y Puesto con pruebas unitarias/web. |
+| Fase 2 | Agenda robusta | Citas con control de disponibilidad, transacciones y constraint GiST multi-tenant. |
+| Fase 3 | Taller en ejecucion | Ordenes de trabajo, seguimiento por UUID y estados de reparacion. |
+| Fase 4 | Decision economica | Presupuestos, lineas y autorizaciones de imprevistos. |
+| Fase 5 | Comunicacion | Notificaciones, outbox transaccional y auditoria de entregas. |
+| Fase 6 | Canales | Frontend Next.js y extension movil Flutter. |
+
+## Indice maestro
+
+1. [Requisitos y Reglas de Negocio](01-Requisitos-y-Reglas-de-Negocio)
+2. [Arquitectura del Sistema y Decisiones](02-Arquitectura-del-Sistema-y-Decisiones)
+3. [Modelo de Datos y Persistencia](03-Modelo-de-Datos-y-Persistencia)
+4. [Diseno de API y Contratos](04-Diseno-de-API-y-Contratos)
+5. [Modulos Implementados y Calidad](05-Modulos-Implementados-y-Calidad)
+
+## Politica de documentacion
+
+La wiki debe mantenerse alineada con el codigo. Cada nuevo endpoint, entidad, migracion o regla de negocio debe actualizar al menos una de estas paginas. Si una funcionalidad esta solo proyectada, debe marcarse explicitamente como proyectada. Si existe entidad o DDL pero no capa API, debe marcarse como parcial. No se deben documentar credenciales reales, hashes, passwords, firmas JWT ni secretos operativos.
+
+| Variable | Uso documentado |
+| --- | --- |
+| `${SPRING_DATASOURCE_URL}` | URL JDBC de PostgreSQL. |
+| `${SPRING_DATASOURCE_USERNAME}` | Usuario tecnico de base de datos. |
+| `${SPRING_DATASOURCE_PASSWORD}` | Password tecnico de base de datos. |
+| `${JWT_SECRET_KEY}` / `${JWT_SECRET}` | Secreto HMAC de JWT, segun la convencion que se unifique en codigo. |
+| `${JWT_EXPIRATION_MS}` / `${JWT_EXPIRATION}` | Tiempo de expiracion del token. |
+
