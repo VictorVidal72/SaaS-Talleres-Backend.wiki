@@ -48,8 +48,14 @@ erDiagram
 | `direccion` | `TEXT` | `NOT NULL` | Direccion postal. |
 | `ciudad` | `VARCHAR(100)` | `NOT NULL DEFAULT` | Ciudad operacional. |
 | `horario` | `TEXT` | Nullable | Horario descriptivo. |
+| `hora_apertura_manana` | `TIME` | `NOT NULL DEFAULT '08:30:00'` | Inicio de turno de manana para disponibilidad. |
+| `hora_cierre_manana` | `TIME` | `NOT NULL DEFAULT '13:30:00'` | Fin de turno de manana. |
+| `hora_apertura_tarde` | `TIME` | `NOT NULL DEFAULT '15:30:00'` | Inicio de turno de tarde. |
+| `hora_cierre_tarde` | `TIME` | `NOT NULL DEFAULT '19:30:00'` | Fin de turno de tarde. |
 | `activo` | `BOOLEAN` | `NOT NULL DEFAULT TRUE` | Habilitacion del tenant. |
 | `creado_en` | `TIMESTAMPTZ` | `NOT NULL DEFAULT CURRENT_TIMESTAMP` | Auditoria. |
+
+Constraints V2: `chk_taller_horario_manana`, `chk_taller_horario_tarde` y `chk_taller_intermedio` garantizan que los cierres sean posteriores a las aperturas y que el turno de tarde no comience antes del cierre de manana.
 
 ### `usuarios`
 
@@ -147,7 +153,14 @@ Las entidades usan Lombok para getters/setters/builders y JPA para mapeo. `BaseE
 
 ## Estrategia Flyway
 
-`spring.jpa.hibernate.ddl-auto=validate` implica que Hibernate no crea ni migra tablas. Todo cambio estructural debe entrar como migracion Flyway:
+`spring.jpa.hibernate.ddl-auto=validate` implica que Hibernate no crea ni migra tablas. Todo cambio estructural debe entrar como migracion Flyway. Migraciones actuales:
+
+| Migracion | Proposito |
+| --- | --- |
+| `V1__init_schema.sql` | Esquema relacional inicial con tenants, usuarios, puestos, vehiculos, citas, ordenes y autorizaciones. |
+| `V2__agregar_horarios_operativos_taller.sql` | Horarios estructurados manana/tarde por taller para calculo de disponibilidad de citas. |
+
+Reglas de evolucion:
 
 1. Crear `V{n}__descripcion.sql`.
 2. Mantener idempotencia solo donde sea seguro (`CREATE EXTENSION IF NOT EXISTS`).

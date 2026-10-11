@@ -6,22 +6,28 @@ Esta wiki documenta el estado tecnico real del backend de SaaS Talleres. Su obje
 
 El repositorio contiene una API REST Java 21 / Spring Boot 4 para un SaaS B2B dirigido a talleres mecanicos. El producto se apoya en un modelo multi-tenant de base de datos compartida con columna discriminadora `taller_id`, autenticacion JWT para usuarios internos, contratos HTTP mediante DTOs inmutables y persistencia PostgreSQL versionada con Flyway.
 
+## Sincronizacion documental
+
+| Fecha | Rango Git inspeccionado | Resultado |
+| --- | --- | --- |
+| 2026-10-11 | `0a2b305..HEAD` (`aba6a21`) | Modulo Citas implementado: 11 commits, 18 archivos modificados, 1490 inserciones. |
+
 ## Resumen ejecutivo
 
 SaaS Talleres resuelve un problema operativo recurrente en talleres: controlar vehiculos, puestos fisicos, citas, ordenes de trabajo y autorizaciones de clientes sin mezclar informacion entre talleres independientes. El backend esta disenado como nucleo API-First para que el panel web, futuras aplicaciones moviles y enlaces publicos de conductor consuman la misma fuente de verdad.
 
-La implementacion actual ya establece las decisiones fundacionales: entidades JPA, migracion inicial, seguridad stateless, modulo de vehiculos, modulo de puestos y pruebas unitarias/web. La agenda, ordenes de trabajo y autorizaciones estan representadas en entidades y DDL, pero no tienen todavia una capa API completa. Presupuestos, lineas de presupuesto y notificaciones se mantienen como parte de la hoja de ruta y se documentan como proyectados, no como disponibles.
+La implementacion actual ya establece las decisiones fundacionales: entidades JPA, migraciones Flyway, seguridad stateless, modulo de vehiculos, modulo de puestos, modulo de citas y pruebas unitarias/web. La agenda de citas ya dispone de canal publico, canal interno, calculo de disponibilidad y control de solapamiento. Ordenes de trabajo y autorizaciones estan representadas en entidades y DDL, pero no tienen todavia una capa API completa. Presupuestos, lineas de presupuesto y notificaciones se mantienen como parte de la hoja de ruta y se documentan como proyectados, no como disponibles.
 
 ## Alcance real del proyecto
 
 | Categoria | Estado | Evidencia en codigo |
 | --- | --- | --- |
 | Base tecnica | Implementado | `pom.xml`, `BackendApplication`, `application.yml`, Flyway, PostgreSQL, Spring Security, Spring Data JPA. |
-| Autenticacion interna | Implementado con brecha de configuracion | `AuthController`, `AuthService`, `JwtService`, `SecurityConfig`; existe discrepancia entre nombres de propiedades JWT en YAML y `@Value`. |
+| Autenticacion interna | Implementado | `AuthController`, `AuthService`, `JwtService`, `SecurityConfig`; `application.yml` mapea `jwt.secret` y `jwt.expiration` desde variables de entorno. |
 | Modelo comun | Implementado | `BaseEntity` con `id` y `creadoEn`; entidades `Taller`, `Usuario`, `Vehiculo`, `Puesto`, `Cita`, `OrdenTrabajo`, `AutorizacionOperacion`. |
 | Vehiculos | Implementado | DTOs, mapper, repositorio, servicio, controller y pruebas. |
 | Puestos | Implementado | DTOs, mapper, repositorio, servicio, controller y pruebas. |
-| Citas | Parcial | Entidad y DDL con constraint anti-solape; faltan servicio/controller completos. |
+| Citas | Implementado | Entidad, repositorio, DTOs, mapper, servicio, controladores publico/interno y pruebas. |
 | Ordenes de trabajo | Parcial | Entidad, enum y DDL; faltan casos de uso REST. |
 | Autorizaciones | Parcial | Entidad, enum y DDL; faltan endpoints publicos de resolucion. |
 | Presupuestos | Proyectado | No hay entidad ni migracion actual. |
@@ -36,7 +42,7 @@ El MVP debe permitir que un taller autenticado opere recursos basicos sin romper
 | Seguridad | Login, JWT, RBAC y comprobacion de `tallerId`. | Toda ruta privada requiere token valido y no permite acceso cruzado entre talleres. |
 | Flota | Alta idempotente, busqueda, listado y recuperacion limitada por matricula/telefono. | Un vehiculo no se duplica por matricula y solo se lista si esta vinculado al taller. |
 | Puestos | Alta, listado, filtrado activo y cambio de estado operativo. | No se puede modificar un puesto de otro taller. |
-| Agenda | Crear/confirmar citas con exclusion de solapes. | PostgreSQL rechaza colisiones temporales confirmadas incluso bajo concurrencia. |
+| Agenda | Crear/confirmar citas con disponibilidad publica, asignacion de puestos y exclusion de solapes. | El servicio calcula slots por duracion/horario y valida ocupacion antes de confirmar. |
 | Seguimiento | Orden de trabajo con token UUID. | Un conductor puede consultar estado sin cuenta permanente. |
 | Autorizaciones | Aprobacion/rechazo de coste extra por UUID. | La decision queda trazada con fecha, IP y user-agent. |
 
@@ -46,7 +52,7 @@ El MVP debe permitir que un taller autenticado opere recursos basicos sin romper
 | --- | --- | --- |
 | Fase 0 | Fundacion tecnica | Proyecto Spring Boot 4, Java 21, PostgreSQL, Flyway, Docker Compose y esquema inicial. |
 | Fase 1 | Operativa basica | Auth, Vehiculo y Puesto con pruebas unitarias/web. |
-| Fase 2 | Agenda robusta | Citas con control de disponibilidad, transacciones y constraint GiST multi-tenant. |
+| Fase 2 | Agenda robusta | Implementada: Citas con canal publico, canal interno, disponibilidad por franjas, asignacion de puestos, cancelaciones y pruebas. |
 | Fase 3 | Taller en ejecucion | Ordenes de trabajo, seguimiento por UUID y estados de reparacion. |
 | Fase 4 | Decision economica | Presupuestos, lineas y autorizaciones de imprevistos. |
 | Fase 5 | Comunicacion | Notificaciones, outbox transaccional y auditoria de entregas. |

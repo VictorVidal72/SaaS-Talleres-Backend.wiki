@@ -113,10 +113,10 @@ Estado actual: `V1__init_schema.sql` habilita `btree_gist` y define exclusion so
 | Area | Implementacion | Riesgo/Brecha |
 | --- | --- | --- |
 | Autenticacion | `AuthController` + `AuthService` + `AuthenticationManager`. | Depende de configuracion correcta de JWT. |
-| Firma JWT | JJWT HMAC-SHA256. | `application.yml` usa `application.security.jwt.*`, `JwtService` lee `jwt.secret` y `jwt.expiration`; requiere unificacion. |
+| Firma JWT | JJWT HMAC-SHA256. | `application.yml` expone `jwt.secret`/`jwt.expiration` y `application.security.jwt.*` desde variables de entorno. |
 | Passwords | BCrypt `PasswordEncoder`. | No documentar hashes ni credenciales. |
 | Sesiones | `SessionCreationPolicy.STATELESS`. | Correcto para API. |
-| Rutas publicas | `/api/v1/auth/**`, `/api/v1/public/**`; ademas `vehiculos/recuperar` esta abierto por ausencia de `@PreAuthorize`. | Conviene alinear SecurityConfig y convencion de rutas publicas. |
+| Rutas publicas | `/api/v1/auth/**` y `/api/v1/public/**`. | Citas publicas se alinean con esta convencion. |
 | Metodo | `@EnableMethodSecurity` + `@PreAuthorize`. | Debe mantenerse en nuevos controllers. |
 
 ## ADRs
@@ -131,6 +131,9 @@ Estado actual: `V1__init_schema.sql` habilita `btree_gist` y define exclusion so
 | ADR-006 | JWT stateless | API consumible por web/movil sin sesiones de servidor. | La revocacion requiere estrategia adicional si se necesita logout fuerte. |
 | ADR-007 | DTOs Records + Mappers | Contratos inmutables y JPA no expuesto. | Mas clases, pero menor acoplamiento. |
 | ADR-008 | MockMvc standalone en tests web | Tests rapidos de controller. | No sustituye tests de seguridad integrados con contexto Spring. |
+| ADR-009 | Separacion de canales de Citas | El conductor no debe tener cuenta ni JWT; el taller si opera en panel privado. | `CitaPublicaController` queda bajo `/api/v1/public` y opera por UUID/datos minimos; `CitaInternaController` queda bajo `/api/v1/talleres/{tallerId}/citas` con JWT y SpEL. |
+| ADR-010 | Algoritmo de disponibilidad por proyeccion de slots | La disponibilidad publica debe reflejar duracion real del servicio y horario del taller. | `CitaService` proyecta franjas manana/tarde, usa `TipoServicio.getDuracionMinutos()` y excluye slots donde las citas confirmadas ocupan la capacidad total de puestos. |
+| ADR-011 | Excepciones de negocio desacopladas | Los servicios no deben depender de `ResponseEntity` ni codigos HTTP. | `BusinessRuleException` y `ResourceNotFoundException` se traducen en `GlobalExceptionHandler` a 409 y 404. |
 
 ## Despliegue local y configuracion
 

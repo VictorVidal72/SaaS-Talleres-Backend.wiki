@@ -24,6 +24,8 @@ Los endpoints publicos para conductor deben ubicarse preferentemente bajo `/api/
 | `404 Not Found` | Recurso inexistente o no visible para el tenant. | Parcial; falta handler para `NoSuchElementException`. |
 | `409 Conflict` | Duplicados de negocio, solapes o constraints. | Recomendado; hoy algunos duplicados lanzan `IllegalArgumentException`. |
 
+Header `Location`: actualmente esta implementado en alta de Puesto. Las altas de Vehiculo y Cita devuelven `201 Created` con body, pero no generan `Location`; si se estabiliza el contrato publico, conviene homogeneizar este comportamiento.
+
 ## Endpoints implementados
 
 | Metodo | Ruta | Seguridad | Request | Response | Notas |
@@ -37,6 +39,14 @@ Los endpoints publicos para conductor deben ubicarse preferentemente bajo `/api/
 | `GET` | `/api/v1/talleres/{tallerId}/puestos` | `ROLE_SUPERADMIN` o taller propietario | - | Lista completa | Incluye activos e inactivos. |
 | `GET` | `/api/v1/talleres/{tallerId}/puestos/activos` | `ROLE_SUPERADMIN` o taller propietario | - | Lista activa | Para agenda/disponibilidad. |
 | `PATCH` | `/api/v1/talleres/{tallerId}/puestos/{puestoId}/estado` | `ROLE_SUPERADMIN` o taller propietario | Query `activo` | `PuestoResponseDTO` | Mutacion protegida por `findByIdAndTallerId`. |
+| `GET` | `/api/v1/public/talleres/{tallerId}/disponibilidad` | Publico | Query `fecha`, `tipoServicio` | `DisponibilidadDiaDTO` | Calcula slots libres por horario, duracion y capacidad. |
+| `POST` | `/api/v1/public/talleres/{tallerId}/citas` | Publico | `CitaPublicaCreateRequestDTO` | `201` + `CitaResponseDTO` | Crea cita `PENDIENTE_CONFIRMACION` sin puesto asignado. |
+| `GET` | `/api/v1/public/citas/{tokenUuid}` | Publico por UUID | - | `CitaResponseDTO` | Seguimiento publico de estado. |
+| `PATCH` | `/api/v1/public/citas/{tokenUuid}/cancelar` | Publico por UUID | Body opcional `{ "motivo": "..." }` | `CitaResponseDTO` | Cancelacion publica si la cita no esta en estado final. |
+| `GET` | `/api/v1/talleres/{tallerId}/citas` | JWT + SpEL tenant | Query `inicio`, `fin` | Lista de `CitaResponseDTO` | Calendario interno por rango temporal. |
+| `POST` | `/api/v1/talleres/{tallerId}/citas` | JWT + SpEL tenant | `CitaInternaCreateRequestDTO` | `201` + `CitaResponseDTO` | Creacion manual/telefonica, puede preasignar puesto. |
+| `PATCH` | `/api/v1/talleres/{tallerId}/citas/{citaId}/confirmar` | JWT + SpEL tenant | Query `puestoId` | `CitaResponseDTO` | Confirma cita publica y asigna puesto libre. |
+| `PATCH` | `/api/v1/talleres/{tallerId}/citas/{citaId}/cancelar` | JWT + SpEL tenant | Body opcional `{ "motivo": "..." }` | `CitaResponseDTO` | Cancelacion interna. |
 
 ## Contratos implementados
 
@@ -129,12 +139,72 @@ Validaciones: `nombre` obligatorio, no blanco, maximo 50 caracteres.
 
 Nota de consistencia: el campo de salida se llama `createdAt`, mientras que la entidad usa `creadoEn` y otros DTOs usan `creadoEn`. Puede mantenerse por contrato si ya hay clientes, o unificarse antes de estabilizar API.
 
+### `CitaPublicaCreateRequestDTO`
+
+```json
+{
+  "matricula": "1234BBB",
+  "nombreCliente": "Juan Perez",
+  "telefonoCliente": "600111222",
+  "fechaInicio": "2026-10-15T08:00:00+02:00",
+  "tipoServicio": "ESTANDAR",
+  "motivo": "Revision periodica"
+}
+```
+
+No expone `puestoId` ni IDs internos. La cita nace como `PENDIENTE_CONFIRMACION`, `origen=WEB` y con `tokenUuid` publico.
+
+### `CitaInternaCreateRequestDTO`
+
+```json
+{
+  "matricula": "5678CCC",
+  "nombreCliente": "Maria Gomez",
+  "telefonoCliente": "611222333",
+  "puestoId": 2,
+  "fechaInicio": "2026-10-15T10:00:00+02:00",
+  "tipoServicio": "DIAGNOSIS",
+  "motivo": "Cambio de embrague"
+}
+```
+
+Permite `puestoId` opcional. Si se informa, el servicio valida pertenencia al taller y ausencia de solape antes de confirmar.
+
+### `DisponibilidadDiaDTO`
+
+```json
+{
+  "fecha": "2026-10-15",
+  "horasDisponibles": ["08:00:00", "08:45:00", "16:00:00"]
+}
+```
+
+### `CitaResponseDTO`
+
+```json
+{
+  "id": 100,
+  "tokenUuid": "${UUID}",
+  "tallerId": 1,
+  "vehiculoId": 5,
+  "vehiculoMatricula": "1234BBB",
+  "puestoId": 2,
+  "puestoNombre": "Elevador 1",
+  "fechaInicio": "2026-10-15T08:00:00+02:00",
+  "fechaFin": "2026-10-15T08:45:00+02:00",
+  "tipoServicio": "ESTANDAR",
+  "motivo": "Revision periodica",
+  "estado": "CONFIRMADA",
+  "motivoRechazoOPropuesta": null,
+  "origen": "WEB",
+  "creadoEn": "2026-10-11T10:15:30Z"
+}
+```
+
 ## Endpoints proyectados
 
 | Metodo | Ruta | Seguridad | Request | Resultado esperado |
 | --- | --- | --- | --- | --- |
-| `POST` | `/api/v1/talleres/{tallerId}/citas` | Publico controlado o taller | Crear cita | `201`, token UUID y estado `PENDIENTE_CONFIRMACION`. |
-| `PATCH` | `/api/v1/talleres/{tallerId}/citas/{citaId}/confirmacion` | Taller propietario | Confirmar/rechazar/proponer | Cambia estado y respeta anti-solape. |
 | `POST` | `/api/v1/talleres/{tallerId}/ordenes-trabajo` | Taller propietario | Crear orden | Orden recepcionada con UUID. |
 | `GET` | `/api/v1/public/ordenes/{tokenUuid}` | Publico por UUID | - | Seguimiento limitado. |
 | `POST` | `/api/v1/public/autorizaciones/{tokenUuid}/resolver` | Publico por UUID | Decision conductor | Autorizacion o rechazo trazado. |

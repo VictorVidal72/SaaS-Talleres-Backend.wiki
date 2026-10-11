@@ -106,6 +106,48 @@ El modulo Puesto representa recursos fisicos del taller: elevadores, boxes o zon
 
 El modulo esta razonablemente bien delimitado: controller fino, service transaccional, mapper desacoplado y DTOs records. La validacion de unicidad vive en servicio, pero deberia reforzarse con constraint unica `(taller_id, nombre)` para proteger concurrencia y escrituras externas.
 
+## Modulo Cita
+
+### Responsabilidad
+
+El modulo Cita gestiona la agenda operativa del taller. Separa el canal publico del conductor, que opera sin login mediante rutas `/api/v1/public` y token UUID, del canal interno del taller, que opera con JWT y aislamiento multi-tenant mediante `/api/v1/talleres/{tallerId}/citas`.
+
+### Componentes
+
+| Capa | Clase | Responsabilidad |
+| --- | --- | --- |
+| Entity | `Cita` | Reserva temporal con taller, vehiculo, puesto opcional, rango horario, tipo de servicio, estado, origen y token UUID. |
+| Repository | `CitaRepository` | Busqueda por UUID, busqueda tenant-safe, rango temporal, estados activos y comprobacion de solapamiento. |
+| DTO | `CitaPublicaCreateRequestDTO` | Solicitud publica sin IDs internos ni puesto. |
+| DTO | `CitaInternaCreateRequestDTO` | Solicitud interna con `puestoId` opcional para mostrador/telefono. |
+| DTO | `CitaResponseDTO`, `DisponibilidadDiaDTO` | Contratos de salida para agenda, seguimiento y disponibilidad. |
+| Mapper | `CitaMapper` | Construye citas `WEB/PENDIENTE_CONFIRMACION` o `MANUAL/CONFIRMADA`. |
+| Service | `CitaService` | Disponibilidad, alta publica, alta interna, confirmacion, cancelacion, token UUID y asociacion vehiculo-taller. |
+| Controller | `CitaPublicaController` | Consulta de disponibilidad, solicitud, consulta por token y cancelacion publica. |
+| Controller | `CitaInternaController` | Listado por rango, alta interna, confirmacion y cancelacion privada. |
+
+### Algoritmo de disponibilidad
+
+`CitaService.obtenerDisponibilidadPublica` obtiene el taller, lista sus puestos y consulta citas confirmadas del dia. Para cada franja de manana y tarde configurada en `Taller`, proyecta slots con salto igual a `TipoServicio.getDuracionMinutos()`. Un slot es disponible si el numero de citas confirmadas que se solapan con `[slotInicio, slotFin)` es menor que la capacidad total de puestos.
+
+Duraciones actuales:
+
+| Tipo | Duracion |
+| --- | --- |
+| `ESTANDAR` | 45 minutos |
+| `DIAGNOSIS` | 30 minutos |
+
+### Reglas cubiertas
+
+| Regla | Cobertura |
+| --- | --- |
+| Canal publico sin login | `/api/v1/public/talleres/{tallerId}/disponibilidad`, `/citas`, `/api/v1/public/citas/{tokenUuid}`. |
+| Canal interno con JWT | `CitaInternaController` con `@PreAuthorize` de clase y comparacion de `tallerId`. |
+| Anti-spam por vehiculo | `existsByTallerIdAndVehiculoMatriculaAndEstadoIn` bloquea nueva cita si hay cita activa. |
+| Solapamiento de puesto | `existsByTallerIdAndPuestoIdAndEstadoInAndFechaInicioLessThanAndFechaFinGreaterThan`. |
+| Cancelacion segura | Rechaza cancelacion si la cita ya esta en estado final. |
+| Errores desacoplados | `ResourceNotFoundException` -> 404; `BusinessRuleException` -> 409. |
+
 ## Testing
 
 ### Puesto
@@ -122,6 +164,14 @@ El modulo esta razonablemente bien delimitado: controller fino, service transacc
 | `VehiculoServiceTest` | Unitario Mockito | Alta nueva, actualizacion de existente, aislamiento si no pertenece al taller, taller inexistente. |
 | `VehiculoControllerTest` | MockMvc standalone | Alta correcta, matricula invalida, listado de flota y recuperacion conductor. |
 
+### Cita
+
+| Test suite | Numero | Tipo | Cobertura |
+| --- | --- | --- | --- |
+| `CitaServiceTest` | 11 | Unitario JUnit 5 + Mockito | Disponibilidad sin puestos, slots libres, exclusion por cita confirmada, anti-spam, alta publica, token inexistente, confirmacion invalida, puesto ocupado, confirmacion correcta, cancelacion final rechazada y cancelacion correcta. |
+| `CitaPublicaControllerTest` | 4 | MockMvc standalone | Disponibilidad publica, creacion publica `201`, consulta por token y cancelacion publica. |
+| `CitaInternaControllerTest` | 4 | MockMvc standalone | Listado por rango, creacion interna `201`, confirmacion con puesto y cancelacion interna. |
+
 ## Valoracion de calidad actual
 
 | Area | Valoracion | Comentario |
@@ -129,17 +179,15 @@ El modulo esta razonablemente bien delimitado: controller fino, service transacc
 | Separacion de capas | Buena | No se exponen entidades en controllers. |
 | Validacion de entrada | Buena en Vehiculo/Puesto | Jakarta Validation en DTOs. |
 | Multi-tenant | Buena en modulos implementados | Usar patron en futuros modulos. |
-| Seguridad | Parcial | Hay JWT y SpEL, pero revisar propiedades y rutas publicas. |
+| Seguridad | Buena para modulos implementados | JWT, SpEL multi-tenant y rutas publicas de citas bajo `/api/v1/public`. |
 | Persistencia | Buena base | Flyway + validate; faltan constraints de unicidad adicionales. |
 | Testing | Correcto para fase actual | Faltan tests integrados de seguridad y persistencia real. |
-| Manejo de errores | Insuficiente | Handler global incompleto para excepciones de negocio. |
+| Manejo de errores | Correcto para negocio base | Credenciales, recurso no encontrado y conflicto de regla de negocio tienen handler global. |
 
 ## Brechas tecnicas priorizadas
 
 | Prioridad | Brecha | Impacto | Recomendacion |
 | --- | --- | --- | --- |
-| Alta | Configuracion JWT inconsistente | La aplicacion puede no arrancar o no firmar tokens correctamente. | Unificar `application.security.jwt.*` con `JwtService` o cambiar `@Value`. |
-| Alta | `GlobalExceptionHandler` incompleto | Errores de negocio pueden responder 500 o formatos no uniformes. | Mapear `NoSuchElementException`, `IllegalArgumentException`, validacion y conflictos. |
 | Alta | Constraint de puesto por nombre solo en servicio | Riesgo de duplicado bajo concurrencia. | Migracion unique `(taller_id, nombre)`. |
 | Media | Exclusion de citas sin `taller_id` | Menor claridad multi-tenant; posible rigidez si puestos no fueran globalmente unicos. | Migracion para constraint objetivo. |
 | Media | Endpoint publico de recuperacion dentro de ruta privada | Convencion de seguridad confusa. | Mover o duplicar bajo `/api/v1/public/...`. |
