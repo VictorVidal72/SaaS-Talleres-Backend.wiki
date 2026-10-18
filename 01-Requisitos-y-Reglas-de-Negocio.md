@@ -31,8 +31,11 @@ Este documento especifica requisitos funcionales y reglas de negocio siguiendo u
 | Listar flota | Si | Si, solo su taller | No | Implementado con tabla asociativa. |
 | Recuperar acceso por matricula/telefono | No aplica | No aplica | Si | Implementado como endpoint publico limitado. |
 | Crear/confirmar cita | Si | Si | Solicitar cita publica | Implementado con canales separado publico/interno. |
-| Consultar orden por UUID | No aplica | No aplica | Si | Entidad parcial, API proyectada. |
+| Consultar orden por UUID | No aplica | No aplica | Si | Implementado en `OrdenTrabajoPublicaController`. |
 | Autorizar coste extra | No | No | Si | Entidad parcial, API proyectada. |
+| Check-in / Crear orden | Si | Si, solo su taller | No | Implementado en `OrdenTrabajoInternaController` (POST). |
+| Gestionar Kanban / Estado de orden | Si | Si, solo su taller | No | Implementado en `OrdenTrabajoInternaController` (PATCH). |
+| Consultar historial clínico de vehículo | Si | Si, solo su taller | No | Implementado en `OrdenTrabajoInternaController` (GET). |
 
 ## Requisitos funcionales
 
@@ -48,8 +51,8 @@ Este documento especifica requisitos funcionales y reglas de negocio siguiendo u
 | RF-07 | Agenda con control anti-solape | Should | Implementado | Cita | Taller, vehiculo y opcionalmente puesto existentes | Cita con rango temporal, estado y puesto; las confirmadas no pueden solaparse en el mismo puesto. | `CitaService`, `CitaRepository`, `CitaPublicaController`, `CitaInternaController` y tests. |
 | RF-08 | Recepcion express | Should | Implementado como vehiculo | Vehiculo | Taller autenticado | Permite registrar rapidamente vehiculo y conductor al llegar al taller. | `POST /vehiculos` retorna `201 Created`. |
 | RF-09 | Canal publico de conductor | Should | Implementado | Cita/Vehiculo | Taller existente y datos publicos validos | El conductor consulta disponibilidad, solicita cita, consulta estado por UUID y cancela por UUID sin JWT. | `/api/v1/public/talleres/{tallerId}/disponibilidad`, `/citas` y `/api/v1/public/citas/{tokenUuid}`. |
-| RF-10 | Orden de trabajo | Should | Parcial | OrdenTrabajo | Vehiculo recepcionado | Orden con estado, diagnostico, kilometraje, coste base y token UUID de seguimiento. | Entidad y DDL; falta API. |
-| RF-11 | Seguimiento de reparacion | Should | Parcial | OrdenTrabajo | Orden existente | El conductor consulta el estado sin credenciales permanentes mediante UUID. | Token modelado; endpoint proyectado. |
+| RF-10 | Orden de trabajo y check-in | Should | Implementado | OrdenTrabajo | Vehiculo recepcionado (con o sin cita previa) | Apertura de orden con transicion atomica de cita a FINALIZADA, kilometraje, diagnostico y aislamiento por taller. | `OrdenTrabajoService.crearOrdenTrabajo`, `OrdenTrabajoInternaController`, 8 tests unitarios y 7 tests MockMvc. |
+| RF-11 | Seguimiento y avance Kanban | Should | Implementado | OrdenTrabajo | Orden existente | El taller transiciona estados en Kanban (PATCH) y el conductor consulta avance por token UUID sin login (GET). | `OrdenTrabajoPublicaController`, `OrdenTrabajoInternaController`, y 10 tests MockMvc en verde. |
 | RF-12 | Autorizacion de imprevistos | Could | Parcial | AutorizacionOperacion | Orden existente | El taller solicita aprobacion de coste extra y el conductor autoriza o rechaza. | Entidad y DDL; falta API publica y caducidad. |
 
 ## Reglas de negocio
@@ -59,7 +62,7 @@ Este documento especifica requisitos funcionales y reglas de negocio siguiendo u
 | RN-00 | Toda entidad persistente tiene clave tecnica y auditoria temporal. | Implementado | `BaseEntity` define `id` y `creadoEn`; DDL usa `BIGINT GENERATED ALWAYS AS IDENTITY` y `TIMESTAMPTZ`. |
 | RN-01 | Aislamiento discriminado multi-tenant obligatorio. | Implementado parcialmente | Tablas operativas con `taller_id`; servicios usan queries por tenant; controllers usan SpEL. Debe extenderse a todos los futuros endpoints. |
 | RN-02 | Las citas confirmadas no pueden solapar el mismo recurso fisico. | Implementado | Servicio comprueba ocupacion con `existsByTallerIdAndPuestoIdAndEstadoInAndFechaInicioLessThanAndFechaFinGreaterThan`; DDL mantiene exclusion GiST. |
-| RN-03 | Los conductores no tienen credenciales permanentes. | Implementado en citas | Citas publicas usan `tokenUuid` para consulta y cancelacion sin login. Ordenes y autorizaciones mantienen UUID modelado para fases posteriores. |
+| RN-03 | Los conductores no tienen credenciales permanentes. | Implementado en citas y ordenes | Citas y ordenes publicas usan `tokenUuid` para consulta sin login. Autorizaciones mantiene UUID modelado para la siguiente fase. |
 | RN-04 | Las matriculas deben cumplir formato sintactico espanol. | Implementado | Regex en DTO; normalizacion de entrada. |
 | RN-05 | La matricula es clave natural global. | Implementado | `vehiculos.matricula` unique; alta idempotente. |
 | RN-06 | Un vehiculo puede relacionarse con varios talleres. | Implementado | `talleres_vehiculos` N:M con unique `(taller_id, vehiculo_id)`. |
@@ -93,6 +96,6 @@ Este documento especifica requisitos funcionales y reglas de negocio siguiendo u
 | RF-03/RF-04/RF-08/RF-09 | `Vehiculo`, `TallerVehiculo`, `VehiculoRepository`, `VehiculoService`, `VehiculoController`, DTOs `vehiculo`. |
 | RF-05/RF-06 | `Puesto`, `PuestoRepository`, `PuestoService`, `PuestoController`, DTOs `puesto`. |
 | RF-07/RF-09 | `Cita`, `CitaRepository`, `CitaService`, `CitaPublicaController`, `CitaInternaController`, DTOs `cita`, tabla `citas`. |
-| RF-10/RF-11 | `OrdenTrabajo`, `EstadoOrdenTrabajo`, tabla `ordenes_trabajo`. |
+| RF-10/RF-11 | `OrdenTrabajo`, `EstadoOrdenTrabajo`, `OrdenTrabajoRepository`, `OrdenTrabajoService`, `OrdenTrabajoPublicaController`, `OrdenTrabajoInternaController`, DTOs `ordentrabajo`, tabla `ordenes_trabajo`. |
 | RF-12 | `AutorizacionOperacion`, `EstadoAutorizacion`, tabla `autorizaciones_operacion`. |
 

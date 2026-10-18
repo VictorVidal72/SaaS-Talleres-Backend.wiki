@@ -148,6 +148,63 @@ Duraciones actuales:
 | Cancelacion segura | Rechaza cancelacion si la cita ya esta en estado final. |
 | Errores desacoplados | `ResourceNotFoundException` -> 404; `BusinessRuleException` -> 409. |
 
+## Modulo OrdenTrabajo
+
+### Responsabilidad
+
+El modulo OrdenTrabajo gestiona el ciclo operativo de estancia y reparacion fisica del vehiculo dentro de las instalaciones del taller tras el check-in. Controla la transicion de estados en el tablero Kanban, la lectura de odometro de entrada, las notas tecnicas de diagnostico y el desacoplamiento entre el canal operativo interno (JWT) y el visor publico de seguimiento del conductor mediante token UUID (estilo ITV sin login).
+
+### Componentes
+
+| Capa | Clase | Responsabilidad |
+| --- | --- | --- |
+| Entity | `OrdenTrabajo` | Estancia fisica, odometro, coste base, diagnostico, estados, fechas y token UUID. |
+| Enum | `EstadoOrdenTrabajo` | Fases operativas (`RECEPCIONADO`, `ESPERANDO_PIEZA`, `PIEZA_RECIBIDA`, `EN_REPARACION`, `LISTO_PARA_ENTREGA`, `ENTREGADO`). |
+| Repository | `OrdenTrabajoRepository` | Consultas multi-tenant por taller, filtrado por estados para Kanban, historico por vehiculo y token UUID. |
+| DTO | `OrdenTrabajoCreateRequestDTO` | Contrato de apertura/check-in con validacion de odometro y vinculo opcional a cita. |
+| DTO | `OrdenTrabajoEstadoUpdateRequestDTO` | Mutacion de estado operativo y diagnostico en tablero Kanban. |
+| DTO | `OrdenTrabajoResponseDTO` | Contrato aplanado para panel Kanban y visor publico de conductor. |
+| Mapper | `OrdenTrabajoMapper` | Traduce entidad JPA a `OrdenTrabajoResponseDTO`. |
+| Service | `OrdenTrabajoService` | Apertura de orden, cierre atomico de cita a `FINALIZADA`, transicion Kanban, sellado de entrega e inmutabilidad. |
+| Controller | `OrdenTrabajoPublicaController` | Endpoint publico `GET /api/v1/public/ordenes/{tokenUuid}` para seguimiento de cliente. |
+| Controller | `OrdenTrabajoInternaController` | Endpoints protegidos con `@PreAuthorize` para check-in, Kanban, detalle e historiales. |
+
+### Flujo de Check-in y Transicion
+
+```mermaid
+sequenceDiagram
+    participant API as OrdenTrabajoInternaController
+    participant S as OrdenTrabajoService
+    participant TR as TallerRepository
+    participant VR as VehiculoRepository
+    participant CR as CitaRepository
+    participant OR as OrdenTrabajoRepository
+
+    API->>S: crearOrdenTrabajo(tallerId, dto)
+    S->>TR: findById(tallerId)
+    S->>VR: findById(dto.vehiculoId)
+    opt Viene de cita previa
+        S->>CR: findByIdAndTallerId(dto.citaId, tallerId)
+        S->>OR: existsByCitaId(dto.citaId)
+        S->>S: Transicionar cita a FINALIZADA
+        S->>CR: save(cita)
+    end
+    S->>OR: save(nuevaOrden)
+    S-->>API: OrdenTrabajoResponseDTO
+```
+### Reglas cubiertas
+
+| Regla | Cobertura |
+| --- | --- |
+| Check-in fisico | Apertura valida con o sin cita previa; valida que el vehiculo exista y pertenezca al taller. |
+| Consumo atomico de cita | Al recepcionar una orden vinculada a cita, la cita pasa automaticamente a `FINALIZADA`. |
+| Unicidad de cita | `existsByCitaId` impide abrir dos ordenes sobre una misma cita previa. |
+| Ciclo de vida Kanban | Transiciones operativas con validacion de no regresion desde estados terminales. |
+| Inmutabilidad de orden entregada | Si la orden esta en `ENTREGADO`, cualquier intento de mutacion se rechaza con `BusinessRuleException` (409 Conflict). |
+| Sellado de entrega | Al transicionar a `ENTREGADO`, el sistema sella `fechaEntrega` con `OffsetDateTime.now()`. |
+| Aislamiento multi-tenant RN-01 | Consultas y mutaciones protegidas con `tallerId` en repositorio y `@PreAuthorize` en controlador. |
+| Seguimiento sin credenciales RN-03 | Visor publico por `tokenUuid` en `OrdenTrabajoPublicaController` sin exigir JWT ni exponer IDs internos. |
+
 ## Testing
 
 ### Puesto
@@ -171,6 +228,14 @@ Duraciones actuales:
 | `CitaServiceTest` | 11 | Unitario JUnit 5 + Mockito | Disponibilidad sin puestos, slots libres, exclusion por cita confirmada, anti-spam, alta publica, token inexistente, confirmacion invalida, puesto ocupado, confirmacion correcta, cancelacion final rechazada y cancelacion correcta. |
 | `CitaPublicaControllerTest` | 4 | MockMvc standalone | Disponibilidad publica, creacion publica `201`, consulta por token y cancelacion publica. |
 | `CitaInternaControllerTest` | 4 | MockMvc standalone | Listado por rango, creacion interna `201`, confirmacion con puesto y cancelacion interna. |
+
+### OrdenTrabajo
+
+| Test suite | Numero | Tipo | Cobertura |
+| --- | --- | --- | --- |
+| `OrdenTrabajoServiceTest` | 8 | Unitario JUnit 5 + Mockito | Check-in sin cita, check-in con cita (transicion atomica a `FINALIZADA`), cita duplicada rechazada, transicion Kanban, sellado de fecha en `ENTREGADO`, rechazo de mutacion en orden entregada, busqueda por UUID y aislamiento multi-tenant. |
+| `OrdenTrabajoPublicaControllerTest` | 3 | MockMvc standalone | `200 OK` por UUID, `404 Not Found` por recurso inexistente y `400 Bad Request` por UUID mal formado. |
+| `OrdenTrabajoInternaControllerTest` | 7 | MockMvc standalone | Check-in `201 Created`, validacion `@Valid` con `400 Bad Request`, actualizacion Kanban `200 OK`, consulta por ID, listado general, listado filtrado por estados e historial por vehiculo. |
 
 ## Valoracion de calidad actual
 

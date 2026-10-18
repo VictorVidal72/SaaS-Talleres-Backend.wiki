@@ -47,6 +47,12 @@ Header `Location`: actualmente esta implementado en alta de Puesto. Las altas de
 | `POST` | `/api/v1/talleres/{tallerId}/citas` | JWT + SpEL tenant | `CitaInternaCreateRequestDTO` | `201` + `CitaResponseDTO` | Creacion manual/telefonica, puede preasignar puesto. |
 | `PATCH` | `/api/v1/talleres/{tallerId}/citas/{citaId}/confirmar` | JWT + SpEL tenant | Query `puestoId` | `CitaResponseDTO` | Confirma cita publica y asigna puesto libre. |
 | `PATCH` | `/api/v1/talleres/{tallerId}/citas/{citaId}/cancelar` | JWT + SpEL tenant | Body opcional `{ "motivo": "..." }` | `CitaResponseDTO` | Cancelacion interna. |
+| `POST` | `/api/v1/talleres/{tallerId}/ordenes` | JWT + SpEL tenant | `OrdenTrabajoCreateRequestDTO` | `201` + `OrdenTrabajoResponseDTO` | Apertura/Check-in fisico. Si proviene de cita, transiciona a FINALIZADA. |
+| `PATCH` | `/api/v1/talleres/{tallerId}/ordenes/{ordenId}/estado` | JWT + SpEL tenant | `OrdenTrabajoEstadoUpdateRequestDTO` | `OrdenTrabajoResponseDTO` | Transicion en Kanban. Sella fecha de entrega si pasa a ENTREGADO. |
+| `GET` | `/api/v1/talleres/{tallerId}/ordenes/{ordenId}` | JWT + SpEL tenant | - | `OrdenTrabajoResponseDTO` o `404` | Ficha detallada de la orden en el taller. |
+| `GET` | `/api/v1/talleres/{tallerId}/ordenes` | JWT + SpEL tenant | Query opcional `estados` | Lista de `OrdenTrabajoResponseDTO` | Listado general o filtrado por columnas del Kanban. |
+| `GET` | `/api/v1/talleres/{tallerId}/ordenes/vehiculos/{vehiculoId}` | JWT + SpEL tenant | - | Lista de `OrdenTrabajoResponseDTO` | Historial clinico completo de reparaciones del vehiculo. |
+| `GET` | `/api/v1/public/ordenes/{tokenUuid}` | Publico por UUID | - | `OrdenTrabajoResponseDTO` o `404` | Seguimiento de avance para el conductor (estilo ITV) sin login. |
 
 ## Contratos implementados
 
@@ -201,12 +207,65 @@ Permite `puestoId` opcional. Si se informa, el servicio valida pertenencia al ta
 }
 ```
 
+### `OrdenTrabajoCreateRequestDTO`
+
+```json
+{
+  "vehiculoId": 10,
+  "citaId": 5,
+  "kilometrajeEntrada": 120000,
+  "diagnostico": "Ruido metalico en eje delantero al frenar",
+  "costeBase": 150.00
+}
+```
+
+| Campo | Reglas |
+| --- | --- |
+| `vehiculoId` | Obligatorio (`@NotNull`). Identificador del vehiculo en el taller. |
+| `citaId` | Opcional. Nulo si el vehiculo entra por urgencia o mostrador sin reserva previa. |
+| `kilometrajeEntrada` | Obligatorio (`@NotNull`), no negativo (`@Min(0)`). |
+| `diagnostico` | Opcional, maximo 2000 caracteres (`@Size(max = 2000)`). |
+| `costeBase` | Opcional, valor no negativo (`@DecimalMin("0.00")`). |
+
+### `OrdenTrabajoEstadoUpdateRequestDTO`
+```json
+{
+  "nuevoEstado": "EN_REPARACION",
+  "diagnostico": "Desmontadas pastillas delanteras con desgaste critico"
+}
+```
+
+| Campo | Reglas |
+| --- | --- |
+| `nuevoEstado` | Obligatorio (`@NotNull`). Valor del enum `EstadoOrdenTrabajo`. |
+| `diagnostico` | Opcional, maximo 2000 caracteres (`@Size(max = 2000)`). |
+
+### `OrdenTrabajoResponseDTO`
+```json
+{
+  "id": 100,
+  "tokenUuid": "${UUID}",
+  "tallerId": 1,
+  "vehiculoId": 10,
+  "matricula": "1234ABC",
+  "marca": "Seat",
+  "modelo": "Ibiza",
+  "citaId": 5,
+  "fechaLlegada": "2026-10-18T10:00:00+02:00",
+  "fechaEntrega": null,
+  "estado": "EN_REPARACION",
+  "estadoDescripcion": "Mecanicos interviniendo activamente en el box",
+  "diagnostico": "Sustitucion de pastillas delanteras",
+  "kilometrajeEntrada": 120000,
+  "costeBase": 150.00,
+  "creadoEn": "2026-10-18T10:00:00+02:00"
+}
+```
+
 ## Endpoints proyectados
 
 | Metodo | Ruta | Seguridad | Request | Resultado esperado |
 | --- | --- | --- | --- | --- |
-| `POST` | `/api/v1/talleres/{tallerId}/ordenes-trabajo` | Taller propietario | Crear orden | Orden recepcionada con UUID. |
-| `GET` | `/api/v1/public/ordenes/{tokenUuid}` | Publico por UUID | - | Seguimiento limitado. |
 | `POST` | `/api/v1/public/autorizaciones/{tokenUuid}/resolver` | Publico por UUID | Decision conductor | Autorizacion o rechazo trazado. |
 | `POST` | `/api/v1/talleres/{tallerId}/presupuestos` | Taller propietario | Presupuesto | Cabecera economica. |
 | `POST` | `/api/v1/talleres/{tallerId}/notificaciones` | Sistema/taller | Evento | Registro outbox. |
@@ -214,7 +273,7 @@ Permite `puestoId` opcional. Si se informa, el servicio valida pertenencia al ta
 ## Reglas de versionado de contratos
 
 1. No cambiar nombres de campos publicados sin versionar.
-2. Preferir anadir campos opcionales a romper contratos existentes.
+2. Preferir añadir campos opcionales a romper contratos existentes.
 3. Mantener errores con estructura uniforme.
 4. Documentar codigos HTTP reales en tests de controller.
 5. No devolver entidades JPA directamente.
