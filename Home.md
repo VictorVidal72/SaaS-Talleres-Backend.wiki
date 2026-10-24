@@ -57,7 +57,7 @@ El MVP debe permitir que un taller autenticado opere recursos basicos sin romper
 | Fase 3 | Taller en ejecucion | Implementada: Ordenes de trabajo, check-in, seguimiento por UUID, transicion Kanban, control de kilometraje e historial por vehiculo con pruebas unitarias y MockMvc. |
 | Fase 4 | Decision economica | Modulo Autorizaciones de imprevistos implementado (canal publico por UUID, resolucion con auditoria legal y panel interno). Presupuestos completos proyectados. |
 | Fase 5 | Comunicacion | Notificaciones, outbox transaccional y auditoria de entregas. |
-| Fase 6 | Canales | Frontend Next.js y extension movil Flutter. |
+| Fase 6 | Canales | Frontend Angular y extension móvil Flutter. |
 
 ## Indice maestro
 

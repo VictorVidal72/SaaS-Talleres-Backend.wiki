@@ -13,7 +13,7 @@ flowchart LR
     Conductor[Conductor] -->|UUID / datos minimos| API
     API --> DB[(PostgreSQL)]
     API --> Flyway[Flyway migrations]
-    Web[Frontend Next.js proyectado] --> API
+    Web[Frontend Angular proyectado] --> API
     Mobile[Flutter proyectado] --> API
 ```
 
@@ -26,7 +26,7 @@ El backend es la autoridad de reglas de negocio y persistencia. Los clientes no 
 | API Spring Boot | Implementado | Expone REST, valida DTOs, aplica seguridad, ejecuta servicios y persiste entidades. |
 | PostgreSQL 16 | Implementado | Guarda datos maestros y transaccionales, constraints, indices y exclusion GiST. |
 | Flyway | Implementado | Versiona el esquema y garantiza reproducibilidad. |
-| Frontend Web Next.js | Proyectado | Panel operativo de taller y vistas publicas. |
+| Frontend Web Angular | Proyectado | Panel operativo de taller y vistas publicas. |
 | App Flutter | Proyectado | Extension movil para taller/conductor. |
 
 ## Vista de componentes backend
