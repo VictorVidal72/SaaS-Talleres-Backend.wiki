@@ -53,6 +53,11 @@ Header `Location`: actualmente esta implementado en alta de Puesto. Las altas de
 | `GET` | `/api/v1/talleres/{tallerId}/ordenes` | JWT + SpEL tenant | Query opcional `estados` | Lista de `OrdenTrabajoResponseDTO` | Listado general o filtrado por columnas del Kanban. |
 | `GET` | `/api/v1/talleres/{tallerId}/ordenes/vehiculos/{vehiculoId}` | JWT + SpEL tenant | - | Lista de `OrdenTrabajoResponseDTO` | Historial clinico completo de reparaciones del vehiculo. |
 | `GET` | `/api/v1/public/ordenes/{tokenUuid}` | Publico por UUID | - | `OrdenTrabajoResponseDTO` o `404` | Seguimiento de avance para el conductor (estilo ITV) sin login. |
+| `POST` | `/api/v1/talleres/{tallerId}/autorizaciones` | JWT + SpEL tenant | `AutorizacionCreateRequestDTO` | `201` + `AutorizacionResponseDTO` | Registro de coste extra imprevisto por el taller. |
+| `GET` | `/api/v1/talleres/{tallerId}/autorizaciones/ordenes/{ordenTrabajoId}` | JWT + SpEL tenant | - | Lista de `AutorizacionResponseDTO` | Listado de imprevistos de una orden para el panel. |
+| `GET` | `/api/v1/talleres/{tallerId}/autorizaciones/{autorizacionId}` | JWT + SpEL tenant | - | `AutorizacionResponseDTO` o `404` | Consulta unitaria aislada por tenant. |
+| `GET` | `/api/v1/public/autorizaciones/{tokenUuid}` | Publico por UUID | - | `AutorizacionResponseDTO` o `404` | Consulta del imprevisto por el conductor sin login. |
+| `POST` | `/api/v1/public/autorizaciones/{tokenUuid}/resolver` | Publico por UUID | `AutorizacionResolverRequestDTO` | `200` + `AutorizacionResponseDTO` | Resolucion con sellado legal RN-07 (IP y User-Agent). |
 
 ## Contratos implementados
 
@@ -262,11 +267,58 @@ Permite `puestoId` opcional. Si se informa, el servicio valida pertenencia al ta
 }
 ```
 
+### AutorizacionCreateRequestDTO
+```json
+{
+  "ordenTrabajoId": 50,
+  "descripcion": "Discos de freno delanteros con desgaste critico",
+  "costeExtra": 150.00
+}
+
+```
+
+| Campo | Reglas |
+| --- | --- |
+| `ordenTrabajoId` | Obligatorio (`@NotNull`). Identificador de la orden de trabajo. |
+| `descripcion` | Obligatorio (`@NotBlank`), maximo 255 caracteres (`@Size(max = 2000)`). |
+| `costeExtra` | Obligatorio (`@NotNull`), no negativo (`(@DecimalMin("0.00"))`). |
+
+
+### AutorizacionResolverRequestDTO
+```json
+{
+  "aprobado": true,
+  "motivoRechazo": null
+}
+```
+
+| Campo | Reglas |
+| --- | --- |
+| `aprobado` | Obligatorio (`@NotNull`). Booleano que indica aceptacion o rechazo del sobrecoste. |
+| `motivoRechazo` | Opcional, maximo 500 caracteres (`@Size(max = 500)`). |
+
+
+### AutorizacionResponseDTO
+```json
+{
+  "id": 100,
+  "tokenUuid": "${UUID}",
+  "tallerId": 1,
+  "ordenTrabajoId": 50,
+  "matriculaVehiculo": "1234BBB",
+  "descripcion": "Discos de freno delanteros con desgaste critico",
+  "costeExtra": 150.00,
+  "estado": "PENDIENTE",
+  "estadoDescripcion": "Esperando aprobacion del cliente",
+  "fechaResolucion": null,
+  "creadoEn": "2026-10-22T11:00:00+02:00"
+}
+```
+
 ## Endpoints proyectados
 
 | Metodo | Ruta | Seguridad | Request | Resultado esperado |
 | --- | --- | --- | --- | --- |
-| `POST` | `/api/v1/public/autorizaciones/{tokenUuid}/resolver` | Publico por UUID | Decision conductor | Autorizacion o rechazo trazado. |
 | `POST` | `/api/v1/talleres/{tallerId}/presupuestos` | Taller propietario | Presupuesto | Cabecera economica. |
 | `POST` | `/api/v1/talleres/{tallerId}/notificaciones` | Sistema/taller | Evento | Registro outbox. |
 

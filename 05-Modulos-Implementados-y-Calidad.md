@@ -205,6 +205,37 @@ sequenceDiagram
 | Aislamiento multi-tenant RN-01 | Consultas y mutaciones protegidas con `tallerId` en repositorio y `@PreAuthorize` en controlador. |
 | Seguimiento sin credenciales RN-03 | Visor publico por `tokenUuid` en `OrdenTrabajoPublicaController` sin exigir JWT ni exponer IDs internos. |
 
+## Modulo AutorizacionOperacion
+
+### Responsabilidad
+
+El modulo AutorizacionOperacion gestiona la aprobacion o rechazo remoto de sobrecostes y recambios imprevistos detectados durante la intervencion del vehiculo (RF-12). Separa el canal interno del taller (solicitud y seguimiento con JWT) del canal publico del conductor por token UUID sin credenciales (RN-03), capturando la IP y User-Agent para sellar la evidencia legal de consentimiento digital (RN-07).
+
+### Componentes
+
+| Capa | Clase | Responsabilidad |
+| --- | --- | --- |
+| Entity | `AutorizacionOperacion` | Registro del imprevisto con token UUID, coste extra, estado, IP y User-Agent. |
+| Enum | `EstadoAutorizacion` | Estados del flujo (`PENDIENTE`, `AUTORIZADO`, `RECHAZADO`). |
+| Repository | `AutorizacionOperacionRepository` | Busqueda por token UUID, por orden de trabajo y con aislamiento tenant. |
+| DTO | `AutorizacionCreateRequestDTO` | Contrato del taller para registrar la averia imprevista y su sobrecoste. |
+| DTO | `AutorizacionResolverRequestDTO` | Contrato del conductor con decision booleana y motivo de rechazo. |
+| DTO | `AutorizacionResponseDTO` | Contrato de salida con estado, coste extra y auditoria. |
+| Mapper | `AutorizacionOperacionMapper` | Mapeo entre entidades y DTOs inmutables. |
+| Service | `AutorizacionOperacionService` | Validacion de orden, generacion de token UUID, inmutabilidad y sellado legal (RN-07). |
+| Controller | `AutorizacionOperacionPublicaController` | Endpoints publicos de consulta y resolucion `/api/v1/public/autorizaciones/{tokenUuid}`. |
+| Controller | `AutorizacionOperacionInternaController` | Endpoints del taller `/api/v1/talleres/{tallerId}/autorizaciones` con `@PreAuthorize`. |
+
+### Reglas cubiertas
+
+| Regla | Cobertura |
+| --- | --- |
+| Solicitud por taller RF-12 | El taller registra imprevistos en estado `PENDIENTE` asociados a la orden activa. |
+| Canal publico sin login RN-03 | El conductor consulta y resuelve el imprevisto via `tokenUuid` sin credenciales. |
+| Evidencia digital RN-07 | Sellado forzoso de `ipConsentimiento` y `userAgentConsentimiento` en la resolucion. |
+| Inmutabilidad de decision | Si la autorizacion no esta `PENDIENTE`, cualquier resolucion posterior se rechaza con 409 Conflict. |
+| Aislamiento multi-tenant RN-01 | Comprobacion estricta de pertenencia del taller en todas las operaciones privadas. |
+
 ## Testing
 
 ### Puesto
@@ -236,6 +267,14 @@ sequenceDiagram
 | `OrdenTrabajoServiceTest` | 8 | Unitario JUnit 5 + Mockito | Check-in sin cita, check-in con cita (transicion atomica a `FINALIZADA`), cita duplicada rechazada, transicion Kanban, sellado de fecha en `ENTREGADO`, rechazo de mutacion en orden entregada, busqueda por UUID y aislamiento multi-tenant. |
 | `OrdenTrabajoPublicaControllerTest` | 3 | MockMvc standalone | `200 OK` por UUID, `404 Not Found` por recurso inexistente y `400 Bad Request` por UUID mal formado. |
 | `OrdenTrabajoInternaControllerTest` | 7 | MockMvc standalone | Check-in `201 Created`, validacion `@Valid` con `400 Bad Request`, actualizacion Kanban `200 OK`, consulta por ID, listado general, listado filtrado por estados e historial por vehiculo. |
+
+### AutorizacionOperacion
+
+| Test suite | Numero | Tipo | Cobertura |
+| --- | --- | --- | --- |
+| `AutorizacionOperacionServiceTest` | 11 | Unitario JUnit 5 + Mockito | Solicitud correcta, taller/orden inexistente, pertenencia ajena, consulta por token, resolucion autorizada, resolucion rechazada, bloqueo por estado no pendiente, sellado de IP/User-Agent y listados. |
+| `AutorizacionOperacionPublicaControllerTest` | 5 | MockMvc standalone | Consulta 200 OK, token inexistente 404, UUID invalido 400, resolucion con captura de IP/User-Agent 200 OK y validacion `@Valid` 400. |
+| `AutorizacionOperacionInternaControllerTest` | 4 | MockMvc standalone | Creacion 201 Created, validacion perimetral 400 Bad Request, listado por orden 200 OK y consulta unitaria 200 OK. |
 
 ## Valoracion de calidad actual
 

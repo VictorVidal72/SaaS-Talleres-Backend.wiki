@@ -11,12 +11,13 @@ El repositorio contiene una API REST Java 21 / Spring Boot 4 para un SaaS B2B di
 | Fecha | Rango Git inspeccionado | Resultado |
 | --- | --- | --- |
 | 2026-10-18 | `aba6a21..HEAD` | Modulo OrdenTrabajo implementado: DTOs inmutables, Mapper, OrdenTrabajoService, controladores publico/interno y 18 tests automatizados (8 unitarios de servicio y 10 MockMvc). |
+| 2026-10-22 | `HEAD` | Modulo AutorizacionOperacion implementado: DTOs inmutables, Mapper, AutorizacionOperacionService, controladores publico/interno, sellado legal RN-07 (IP/User-Agent) y 20 tests automatizados (11 unitarios de servicio y 9 MockMvc). |
 
 ## Resumen ejecutivo
 
 SaaS Talleres resuelve un problema operativo recurrente en talleres: controlar vehiculos, puestos fisicos, citas, ordenes de trabajo y autorizaciones de clientes sin mezclar informacion entre talleres independientes. El backend esta disenado como nucleo API-First para que el panel web, futuras aplicaciones moviles y enlaces publicos de conductor consuman la misma fuente de verdad.
 
-La implementacion actual ya establece las decisiones fundacionales: entidades JPA, migraciones Flyway, seguridad stateless, modulo de vehiculos, modulo de puestos, modulo de citas, modulo de ordenes de trabajo y pruebas unitarias/web. La gestion operativa del taller dispone de recepcion fisica (check-in), transicion Kanban, control de odometro, consulta por token UUID para conductores y blindaje perimetral multi-tenant con `@PreAuthorize`. Autorizaciones estan representadas en entidad y DDL, quedando como siguiente paso para el flujo de aprobacion remota de imprevistos. Presupuestos, lineas de presupuesto y notificaciones se mantienen como parte de la hoja de ruta y se documentan como proyectados, no como disponibles.
+La implementacion actual ya establece las decisiones fundacionales: entidades JPA, migraciones Flyway, seguridad stateless, modulo de vehiculos, modulo de puestos, modulo de citas, modulo de ordenes de trabajo, modulo de autorizaciones de operacion y pruebas unitarias/web. La gestion operativa del taller dispone de recepcion fisica (check-in), transicion Kanban, control de odometro, consulta por token UUID para conductores, flujo de aprobacion remota de imprevistos con sellado legal (IP y User-Agent) y blindaje perimetral multi-tenant con `@PreAuthorize`. Presupuestos, lineas de presupuesto y notificaciones se mantienen como parte de la hoja de ruta y se documentan como proyectados, no como disponibles.
 
 ## Alcance real del proyecto
 
@@ -29,7 +30,7 @@ La implementacion actual ya establece las decisiones fundacionales: entidades JP
 | Puestos | Implementado | DTOs, mapper, repositorio, servicio, controller y pruebas. |
 | Citas | Implementado | Entidad, repositorio, DTOs, mapper, servicio, controladores publico/interno y pruebas. |
 | Ordenes de trabajo | Implementado | Entidad, repositorio, DTOs, mapper, `OrdenTrabajoService`, `OrdenTrabajoPublicaController`, `OrdenTrabajoInternaController` y pruebas unitarias/MockMvc. |
-| Autorizaciones | Parcial | Entidad, enum y DDL; faltan endpoints publicos de resolucion y servicio. |
+| Autorizaciones | Implementado | DTOs inmutables, mapper, `AutorizacionOperacionService`, controladores publico/interno y pruebas unitarias/MockMvc. |
 | Presupuestos | Proyectado | No hay entidad ni migracion actual. |
 | Notificaciones | Proyectado | No hay entidad ni migracion actual. |
 
@@ -54,7 +55,7 @@ El MVP debe permitir que un taller autenticado opere recursos basicos sin romper
 | Fase 1 | Operativa basica | Auth, Vehiculo y Puesto con pruebas unitarias/web. |
 | Fase 2 | Agenda robusta | Implementada: Citas con canal publico, canal interno, disponibilidad por franjas, asignacion de puestos, cancelaciones y pruebas. |
 | Fase 3 | Taller en ejecucion | Implementada: Ordenes de trabajo, check-in, seguimiento por UUID, transicion Kanban, control de kilometraje e historial por vehiculo con pruebas unitarias y MockMvc. |
-| Fase 4 | Decision economica | Presupuestos, lineas y autorizaciones de imprevistos. |
+| Fase 4 | Decision economica | Modulo Autorizaciones de imprevistos implementado (canal publico por UUID, resolucion con auditoria legal y panel interno). Presupuestos completos proyectados. |
 | Fase 5 | Comunicacion | Notificaciones, outbox transaccional y auditoria de entregas. |
 | Fase 6 | Canales | Frontend Next.js y extension movil Flutter. |
 
