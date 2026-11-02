@@ -58,6 +58,9 @@ Header `Location`: actualmente esta implementado en alta de Puesto. Las altas de
 | `GET` | `/api/v1/talleres/{tallerId}/autorizaciones/{autorizacionId}` | JWT + SpEL tenant | - | `AutorizacionResponseDTO` o `404` | Consulta unitaria aislada por tenant. |
 | `GET` | `/api/v1/public/autorizaciones/{tokenUuid}` | Publico por UUID | - | `AutorizacionResponseDTO` o `404` | Consulta del imprevisto por el conductor sin login. |
 | `POST` | `/api/v1/public/autorizaciones/{tokenUuid}/resolver` | Publico por UUID | `AutorizacionResolverRequestDTO` | `200` + `AutorizacionResponseDTO` | Resolucion con sellado legal RN-07 (IP y User-Agent). |
+| `GET` | `/api/v1/public/talleres` | Publico | - | Lista de `TallerPublicoResponseDTO` | Catálogo general de talleres activos para la Home / Directorio local (RF-01). |
+| `POST` | `/api/v1/public/talleres/{slug}` | Publico | - |  `TallerPublicoResponseDTO` o  `404` | Detalle corporativo y horarios del taller por su slug URL amigable (RF-01/RF-02). |
+
 
 ## Contratos implementados
 
@@ -313,6 +316,25 @@ Permite `puestoId` opcional. Si se informa, el servicio valida pertenencia al ta
   "fechaResolucion": null,
   "creadoEn": "2026-10-22T11:00:00+02:00"
 }
+```
+
+### TallerPublicoResponseDTO
+```json
+{
+  "id": 1,
+  "nombreComercial": "Talleres Pérez Sanlúcar",
+  "slug": "talleres-perez",
+  "direccion": "Av. de la Constitución, 12",
+  "ciudad": "Sanlúcar de Barrameda",
+  "telefono": "+34956000000",
+  "email": "contacto@talleresperez.es",
+  "horario": "Lunes a Viernes de 08:30 a 19:30",
+  "horaAperturaManana": "08:30:00",
+  "horaCierreManana": "13:30:00",
+  "horaAperturaTarde": "15:30:00",
+  "horaCierreTarde": "19:30:00"
+}
+
 ```
 
 ## Endpoints proyectados

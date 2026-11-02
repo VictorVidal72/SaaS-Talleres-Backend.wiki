@@ -15,6 +15,22 @@ Esta pagina documenta los modulos realmente implementados hasta ahora y el nivel
 
 La entidad inicializa `creadoEn` con `OffsetDateTime.now()`. La base de datos tambien define valor por defecto. Esta doble fuente no es critica, pero conviene decidir si la auditoria nace siempre en Java o siempre en DB para evitar pequenas divergencias.
 
+## Modulo Catálogo Público de Talleres 
+
+### Responsabilidad
+El módulo gestiona la exposición pública y el descubrimiento de los talleres activos de la plataforma (inquilinos/tenants) en Sanlúcar de Barrameda. Permite a los conductores listar y consultar la información corporativa, de contacto y los horarios operativos sin requerir autenticación previa.
+
+### Componentes
+
+| Capa | Clase | Responsabilidad |
+| --- | --- | --- |
+| Entity | `Taller` | Entidad raíz del tenant con datos comerciales, dirección, ciudad y horarios. |
+| Repository | `TallerRepository` | Consultas optimizadas con `findByActivoTrue` y `findBySlug`. |
+| DTO | `TallerPublicoResponseDTO` | Contrato inmutable (Record) para exponer únicamente los datos seguros al cliente. |
+| Mapper | `TallerMapper` | Transformación explícita de la entidad `Taller` a `TallerPublicoResponseDTO`. |
+| Service | `TallerService` | Lógica de negocio transaccional de solo lectura para el directorio y detalle por slug. |
+| Controller | `TallerPublicoController` | Endpoints REST públicos expuestos bajo `/api/v1/public/talleres` sin requerir JWT. |
+
 ## Modulo Vehiculo
 
 ### Responsabilidad
