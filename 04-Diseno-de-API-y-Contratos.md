@@ -30,7 +30,7 @@ Header `Location`: actualmente esta implementado en alta de Puesto. Las altas de
 
 | Metodo | Ruta | Seguridad | Request | Response | Notas |
 | --- | --- | --- | --- | --- | --- |
-| `POST` | `/api/v1/auth/login` | Publico | `LoginRequestDTO` | `AuthResponseDTO` | Emite JWT Bearer. |
+| `POST` | `/api/v1/auth/login` | Publico | `LoginRequestDTO` | `AuthResponseDTO` | Emite JWT Bearer; mapeo vía AuthMapper (tallerId nulo si es SUPERADMIN). |
 | `POST` | `/api/v1/talleres/{tallerId}/vehiculos` | `ROLE_TALLER`/`ROLE_SUPERADMIN` y tenant | `VehiculoCreateRequestDTO` | `201` + `VehiculoResponseDTO` | Alta idempotente. |
 | `GET` | `/api/v1/talleres/{tallerId}/vehiculos` | `ROLE_TALLER`/`ROLE_SUPERADMIN` y tenant | - | Lista de vehiculos | Flota vinculada al taller. |
 | `GET` | `/api/v1/talleres/{tallerId}/vehiculos/buscar` | `ROLE_TALLER`/`ROLE_SUPERADMIN` y tenant | Query `matricula` | Vehiculo o `404` | Busqueda restringida por asociacion. |
@@ -88,6 +88,8 @@ No se debe registrar ni documentar un password real. La validacion concreta depe
   "rol": "ROLE_TALLER"
 }
 ```
+
+`tallerId` es el ID del taller cuando el usuario pertenece a un taller y `null` cuando no tiene taller asociado (como `SUPERADMIN`).
 
 ### `VehiculoCreateRequestDTO`
 

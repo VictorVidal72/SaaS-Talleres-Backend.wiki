@@ -44,7 +44,7 @@ Este documento especifica requisitos funcionales y reglas de negocio siguiendo u
 
 | Codigo | Nombre | Prioridad | Estado | Modulo | Precondicion | Descripcion tecnica | Criterio verificable |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| RF-00 | Autenticacion interna | Must | Implementado | Auth | Usuario activo con password hash | El sistema valida credenciales con Spring Security y emite un JWT stateless con claims de usuario, rol y `tallerId`. | `AuthController.login` devuelve `AuthResponseDTO`; `application.yml` mapea propiedades `jwt.*`. |
+| RF-00 | Autenticacion interna | Must | Implementado | Auth | Usuario activo con password hash | El sistema valida credenciales con Spring Security y emite un JWT stateless con claims de usuario, rol y `tallerId` (nulo si el usuario no tiene taller asignado, como `SUPERADMIN`), mapeando la respuesta mediante `AuthMapper`. | `AuthController.login` y `AuthMapper` devuelven `AuthResponseDTO` con `tallerId` nulo cuando no hay taller; `application.yml` mapea propiedades `jwt.*`. |
 | RF-01 | Gestion de tenant taller | Must | Implementado | Taller | Plataforma inicializada | El taller es tenant raiz con `nombre_comercial`, `cif`, `slug`, contacto, direccion, ciudad, horario y estado activo. Incluye API pública de catálogo y detalle por slug | `TallerPublicoController`, `TallerService`, `TallerMapper`, `TallerPublicoResponseDTO` bajo `/api/v1/public/talleres` |
 | RF-02 | Usuarios internos RBAC | Must | Parcial | Usuario | Taller opcional existente | Usuario interno con email unico, `password_hash`, nombre, rol y estado activo. | Entidad `Usuario`, repositorio y seguridad; falta CRUD de usuarios. |
 | RF-03 | Alta idempotente de vehiculo | Must | Implementado | Vehiculo | Taller existente | Si la matricula no existe, crea vehiculo; si existe, actualiza datos de contacto y no duplica la clave natural. | `VehiculoService.registrarOActualizar`; tests de servicio. |
@@ -95,10 +95,11 @@ Este documento especifica requisitos funcionales y reglas de negocio siguiendo u
 
 | Requisito | Clases/tablas relacionadas |
 | --- | --- |
-| RF-00 | `AuthController`, `AuthService`, `JwtService`, `SecurityConfig`, `usuarios`. |
+| RF-00 | `AuthController`, `AuthService`, `AuthMapper`, `AuthResponseDTO`, `JwtService`, `SecurityConfig`, `usuarios`. |
 | RF-01 | `Taller`, `TallerRepository`, `TallerService`, `TallerMapper`, `TallerPubicoController`, `TallerPublicoResposeDTO`, tabla `talleres`. |
 | RF-03/RF-04/RF-08/RF-09 | `Vehiculo`, `TallerVehiculo`, `VehiculoRepository`, `VehiculoService`, `VehiculoController`, DTOs `vehiculo`. |
 | RF-05/RF-06 | `Puesto`, `PuestoRepository`, `PuestoService`, `PuestoController`, DTOs `puesto`. |
 | RF-07/RF-09 | `Cita`, `CitaRepository`, `CitaService`, `CitaPublicaController`, `CitaInternaController`, DTOs `cita`, tabla `citas`. |
 | RF-10/RF-11 | `OrdenTrabajo`, `EstadoOrdenTrabajo`, `OrdenTrabajoRepository`, `OrdenTrabajoService`, `OrdenTrabajoPublicaController`, `OrdenTrabajoInternaController`, DTOs `ordentrabajo`, tabla `ordenes_trabajo`. |
 | RF-12 | `AutorizacionOperacion`, `EstadoAutorizacion`, `AutorizacionOperacionRepository`, `AutorizacionOperacionService`, `AutorizacionOperacionPublicaController`, `AutorizacionOperacionInternaController`, DTOs `autorizacionoperacion`, tabla `autorizaciones_operacion`. |
+```

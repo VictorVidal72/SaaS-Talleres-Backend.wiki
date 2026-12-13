@@ -15,6 +15,31 @@ Esta pagina documenta los modulos realmente implementados hasta ahora y el nivel
 
 La entidad inicializa `creadoEn` con `OffsetDateTime.now()`. La base de datos tambien define valor por defecto. Esta doble fuente no es critica, pero conviene decidir si la auditoria nace siempre en Java o siempre en DB para evitar pequenas divergencias.
 
+## Modulo Auth
+
+### Responsabilidad
+
+El modulo Auth gestiona la autenticacion interna mediante Spring Security y la emision de tokens JWT stateless para usuarios internos (`SUPERADMIN` y personal de taller). Delega la construccion de `AuthResponseDTO` en `AuthMapper` para resolver de forma segura `tallerId` cuando el usuario no tiene taller asociado (`taller == null`, como en `SUPERADMIN`).
+
+### Componentes
+
+| Capa | Clase | Responsabilidad |
+| --- | --- | --- |
+| Entity | `Usuario` | Credenciales (`email`, `passwordHash`), `rol`, `activo` y relacion opcional (`nullable`) con `Taller`. |
+| Repository | `UsuarioRepository` | Consulta de usuario por `email`. |
+| DTO | `LoginRequestDTO`, `AuthResponseDTO` | Contratos de entrada de login y salida con JWT y metadatos de sesion. |
+| Mapper | `AuthMapper` | Convierte `Usuario` y token JWT en `AuthResponseDTO` resolviendo `tallerId` nulo si no hay taller. |
+| Service | `AuthService` | Autentica credenciales, genera JWT y delega la respuesta en `AuthMapper`. |
+| Controller | `AuthController` | Expone `POST /api/v1/auth/login`. |
+
+### Reglas cubiertas
+
+| Regla | Cobertura |
+| --- | --- |
+| Login seguro con BCrypt y JWT | Validacion mediante `AuthenticationManager` y emision de token con `JwtService`. |
+| Usuario sin taller (`SUPERADMIN`) | `AuthMapper` asigna `tallerId = null` si `usuario.getTaller()` es `null` sin lanzar `NullPointerException`. |
+| Usuario de taller | `AuthMapper` conserva `usuario.getTaller().getId()` cuando existe relacion con `Taller`. |
+
 ## Modulo Catálogo Público de Talleres 
 
 ### Responsabilidad

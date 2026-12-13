@@ -13,6 +13,7 @@ El repositorio contiene una API REST Java 21 / Spring Boot 4 para un SaaS B2B di
 | 2026-10-26 | `HEAD` | Módulo Catálogo Público de Talleres (RF-01) implementado: DTOs inmutables (`TallerPublicoResponseDTO`), `TallerMapper`, `TallerService`, repositorio ampliado (`findByActivoTrue`) y `TallerPublicoController` expuesto en `/api/v1/public/talleres`. |
 | 2026-10-18 | `aba6a21..HEAD` | Modulo OrdenTrabajo implementado: DTOs inmutables, Mapper, OrdenTrabajoService, controladores publico/interno y 18 tests automatizados (8 unitarios de servicio y 10 MockMvc). |
 | 2026-10-22 | `HEAD` | Modulo AutorizacionOperacion implementado: DTOs inmutables, Mapper, AutorizacionOperacionService, controladores publico/interno, sellado legal RN-07 (IP/User-Agent) y 20 tests automatizados (11 unitarios de servicio y 9 MockMvc). |
+| 2026-12-13 | `HEAD` | Autenticacion endurecida con `AuthMapper`: soporte seguro de `tallerId` nulo cuando el usuario no tiene taller asignado (`SUPERADMIN`). |
 
 ## Resumen ejecutivo
 
@@ -25,7 +26,7 @@ La implementacion actual ya establece las decisiones fundacionales: entidades JP
 | Categoria | Estado | Evidencia en codigo |
 | --- | --- | --- |
 | Base tecnica | Implementado | `pom.xml`, `BackendApplication`, `application.yml`, Flyway, PostgreSQL, Spring Security, Spring Data JPA. |
-| Autenticacion interna | Implementado | `AuthController`, `AuthService`, `JwtService`, `SecurityConfig`; `application.yml` mapea `jwt.secret` y `jwt.expiration` desde variables de entorno. |
+| Autenticacion interna | Implementado | `AuthController`, `AuthService`, `AuthMapper`, `AuthResponseDTO`, `JwtService`, `SecurityConfig`; `application.yml` mapea `jwt.secret` y `jwt.expiration` desde variables de entorno (`tallerId` nulo soportado para `SUPERADMIN`). |
 | Modelo comun | Implementado | `BaseEntity` con `id` y `creadoEn`; entidades `Taller`, `Usuario`, `Vehiculo`, `Puesto`, `Cita`, `OrdenTrabajo`, `AutorizacionOperacion`. |
 | Talleres (Catálogo Público) | Implementado | `TallerPublicoResponseDTO`, `TallerMapper`, `TallerService`, `TallerRepository` (`findByActivoTrue`), y `TallerPublicoController` (`/api/v1/public/talleres`). |
 | Vehiculos | Implementado | DTOs, mapper, repositorio, servicio, controller y pruebas. |
